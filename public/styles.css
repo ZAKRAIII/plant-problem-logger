@@ -131,6 +131,17 @@ body {
   color: #93c5fd;
 }
 
+.topbar .btn-ghost {
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.topbar .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
 /* Main Container */
 .container {
   max-width: 1440px;
@@ -894,6 +905,47 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 12px;
+}
+
+/* Onboarding Tutorial */
+.tutorial-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.tutorial-dots {
+  display: flex;
+  gap: 6px;
+}
+.tutorial-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: width 0.2s, background 0.2s;
+}
+.tutorial-dot.active {
+  width: 20px;
+  background: var(--primary);
+}
+.tutorial-content h4 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: var(--text);
+}
+.tutorial-content p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #334155;
+}
+.tutorial-content ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #475569;
 }
 
 /* Logout button in topbar */

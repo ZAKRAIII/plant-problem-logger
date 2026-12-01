@@ -1728,6 +1728,162 @@ $("editUserForm") && $("editUserForm").addEventListener("submit", async (e) => {
   }
 });
 
+// ============================================================
+// ONBOARDING TUTORIAL (dengan opsi Skip)
+// ============================================================
+let tutorialStepIdx = 0;
+
+function getTutorialStorageKey() {
+  const role = state.currentUser?.role || "guest";
+  return `plant_logger_tutorial_done_${role}`;
+}
+
+function getTutorialSteps() {
+  const role = state.currentUser?.role || "guest";
+  const isAdminUser = role === "admin";
+  const isGuestUser = role === "guest";
+
+  const steps = [
+    {
+      title: "1. Ringkasan Status & KPI",
+      html: `
+        <h4>📊 Pantau Kondisi Plant Sekilas</h4>
+        <p>Di bagian atas halaman <strong>Log Problem</strong>, Anda langsung bisa melihat ringkasan kondisi mesin secara real-time:</p>
+        <ul>
+          <li><strong>Total Log Tercatat</strong> &amp; <strong>Problem Aktif (Open)</strong> yang masih ditangani.</li>
+          <li><strong>Critical Aktif</strong> untuk kendala prioritas tinggi.</li>
+          <li><strong>Total Downtime</strong> &amp; grafik <strong>Ringkasan per Kategori</strong>.</li>
+        </ul>
+      `,
+    },
+  ];
+
+  if (isGuestUser) {
+    steps.push({
+      title: "2. Mode Guest & Tambah Kendala",
+      html: `
+        <h4>👀 Akses Hanya Lihat (Read-Only)</h4>
+        <p>Pada <strong>Mode Guest</strong>, Anda dapat memantau seluruh daftar log kendala dan melihat dokumentasi foto/video.</p>
+        <ul>
+          <li>Untuk melaporkan atau menambahkan kendala baru, klik tombol <strong>+ Tambah Kendala</strong> di atas tabel untuk melihat panduan menghubungi <strong>tim teknisi yang sedang in-charge</strong>.</li>
+          <li>Jika Anda memiliki akun Teknisi/Admin, klik tombol <strong>Login</strong> di pojok kanan atas.</li>
+        </ul>
+      `,
+    });
+  } else {
+    steps.push({
+      title: "2. Catat Problem Baru",
+      html: `
+        <h4>📝 Input Kendala Cepat</h4>
+        <p>Gunakan form <strong>+ Catat Problem Baru</strong> untuk melaporkan kendala mesin:</p>
+        <ul>
+          <li>Pilih <strong>Line</strong> terlebih dahulu → dropdown <strong>Kode Mesin</strong> dan <strong>Nama Equipment</strong> akan terisi otomatis.</li>
+          <li>Isi <strong>Kategori</strong>, <strong>Severity</strong>, dan <strong>Deskripsi Kendala</strong>.</li>
+          <li>Anda dapat melampirkan <strong>foto/video</strong> kondisi saat report maupun setelah perbaikan (opsional).</li>
+        </ul>
+      `,
+    });
+  }
+
+  steps.push({
+    title: "3. Daftar Log, Filter, & Report WA",
+    html: `
+      <h4>📋 Kelola &amp; Bagikan Laporan</h4>
+      <p>Pada tabel <strong>Daftar Log Problem</strong>, gunakan kotak pencarian dan filter (Progress, Line, Kategori, Tanggal) untuk menemukan data dengan cepat.</p>
+      <ul>
+        <li>Klik <strong>Report WA</strong> di baris log untuk menyalin teks laporan + gambar dokumentasi langsung ke WhatsApp.</li>
+        ${
+          isGuestUser
+            ? `<li>Pada mode Guest, aksi edit dan hapus log dinonaktifkan.</li>`
+            : isAdminUser
+              ? `<li>Sebagai <strong>Admin</strong>, Anda dapat mengedit, menyelesaikan, maupun menghapus semua log.</li>`
+              : `<li>Sebagai <strong>Teknisi</strong>, Anda dapat mengedit/menyelesaikan log milik Anda sendiri. Untuk edit log teknisi lain atau hapus log, hubungi <strong>Admin</strong>.</li>`
+        }
+      </ul>
+    `,
+  });
+
+  if (isAdminUser) {
+    steps.push({
+      title: "4. Menu Khusus Admin",
+      html: `
+        <h4>⚙️ Dashboard, Equipment, &amp; User</h4>
+        <p>Sebagai <strong>Admin</strong>, Anda memiliki 3 tab tambahan di bagian atas:</p>
+        <ul>
+          <li><strong>Dashboard:</strong> Report harian / filter rentang waktu custom berisi daftar mesin, problem, waktu mulai-berakhir, durasi, rekap per mesin, serta <strong>Copy Report WA</strong> &amp; <strong>Export CSV</strong>.</li>
+          <li><strong>Master Equipment:</strong> Tambah, edit, atau nonaktifkan daftar mesin per Line.</li>
+          <li><strong>Manajemen User:</strong> Tambah akun Teknisi/Admin baru, ubah role, atau reset password.</li>
+        </ul>
+      `,
+    });
+  }
+
+  return steps;
+}
+
+function renderTutorialStep() {
+  const steps = getTutorialSteps();
+  if (tutorialStepIdx < 0) tutorialStepIdx = 0;
+  if (tutorialStepIdx >= steps.length) tutorialStepIdx = steps.length - 1;
+
+  const step = steps[tutorialStepIdx];
+  $("tutorialTitle").textContent = step.title;
+  $("tutorialStepBadge").textContent = `Langkah ${tutorialStepIdx + 1} / ${steps.length}`;
+  $("tutorialContent").innerHTML = step.html;
+
+  $("tutorialDots").innerHTML = steps
+    .map((_, i) => `<span class="tutorial-dot ${i === tutorialStepIdx ? "active" : ""}"></span>`)
+    .join("");
+
+  $("prevTutorialBtn").disabled = tutorialStepIdx === 0;
+  $("nextTutorialBtn").textContent = tutorialStepIdx === steps.length - 1 ? "Selesai" : "Lanjut";
+}
+
+function openTutorial(startIndex = 0) {
+  tutorialStepIdx = startIndex;
+  renderTutorialStep();
+  $("tutorialModal").classList.remove("hidden");
+}
+
+function finishTutorial(skipped = false) {
+  localStorage.setItem(getTutorialStorageKey(), "1");
+  $("tutorialModal").classList.add("hidden");
+  showToast(
+    skipped
+      ? "Tutorial dilewati. Klik '? Panduan' di atas kapan saja untuk melihat ulang."
+      : "Tutorial selesai! Klik '? Panduan' di atas kapan saja untuk melihat ulang."
+  );
+}
+
+function maybeShowTutorial() {
+  if (!state.currentUser) return;
+  if (!localStorage.getItem(getTutorialStorageKey())) {
+    openTutorial(0);
+  }
+}
+
+$("openTutorialBtn")?.addEventListener("click", () => openTutorial(0));
+$("skipTutorialBtn")?.addEventListener("click", () => finishTutorial(true));
+$("skipTutorialTopBtn")?.addEventListener("click", () => finishTutorial(true));
+$("prevTutorialBtn")?.addEventListener("click", () => {
+  if (tutorialStepIdx > 0) {
+    tutorialStepIdx--;
+    renderTutorialStep();
+  }
+});
+$("nextTutorialBtn")?.addEventListener("click", () => {
+  const steps = getTutorialSteps();
+  if (tutorialStepIdx < steps.length - 1) {
+    tutorialStepIdx++;
+    renderTutorialStep();
+  } else {
+    finishTutorial(false);
+  }
+});
+$("tutorialModal")?.addEventListener("click", (e) => {
+  if (e.target === $("tutorialModal")) finishTutorial(true);
+});
+
 async function loadAppData() {
   try {
     const data = await api("/api/bootstrap");
@@ -1753,6 +1909,7 @@ async function loadAppData() {
     resetLogFormDefaults();
     if (isAdmin()) applyDashPreset("today");
     renderAll();
+    maybeShowTutorial();
   }
 }
 

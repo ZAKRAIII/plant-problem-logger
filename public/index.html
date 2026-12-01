@@ -56,6 +56,7 @@
         <span id="currentUserName">-</span>
         <span id="currentUserRole" class="role-badge"></span>
       </div>
+      <button type="button" id="openTutorialBtn" class="btn btn-ghost btn-sm" title="Lihat Panduan Penggunaan">? Panduan</button>
       <button type="button" id="exportCsvBtn" class="btn btn-secondary btn-sm">Export CSV</button>
       <button type="button" id="logoutBtn" class="btn btn-ghost btn-sm">Logout</button>
     </div>
@@ -713,6 +714,30 @@
       <div class="modal-footer" style="justify-content: space-between;">
         <button type="button" id="guestToLoginBtn" class="btn btn-secondary">Login Akun</button>
         <button type="button" id="okGuestInfoModalBtn" class="btn btn-primary">Mengerti</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Onboarding Tutorial Modal -->
+  <div id="tutorialModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="tutorialTitle">Panduan Penggunaan</h2>
+        <button type="button" id="skipTutorialTopBtn" class="btn-close" title="Lewati tutorial">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="tutorial-progress">
+          <span id="tutorialStepBadge" class="badge badge-cat">Langkah 1 / 4</span>
+          <div id="tutorialDots" class="tutorial-dots"></div>
+        </div>
+        <div id="tutorialContent" class="tutorial-content"></div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+        <button type="button" id="skipTutorialBtn" class="btn btn-ghost btn-sm">Lewati / Skip</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="prevTutorialBtn" class="btn btn-ghost btn-sm">Sebelumnya</button>
+          <button type="button" id="nextTutorialBtn" class="btn btn-primary btn-sm">Lanjut</button>
+        </div>
       </div>
     </div>
   </div>
