@@ -551,6 +551,11 @@ function populateSelectOptions() {
   $("equipFilterLine").innerHTML = `<option value="all">Semua Line</option>` +
     allLines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
 
+  if ($("dashFilterLine")) {
+    $("dashFilterLine").innerHTML = `<option value="all">Semua Line</option>` +
+      allLines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
+  }
+
   const catOpts = state.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
   $("fKategori").innerHTML = catOpts;
   $("eKategori").innerHTML = catOpts;
@@ -1356,8 +1361,273 @@ function renderAll() {
   renderDashboard();
   renderLogsTable();
   renderEquipTable();
-  if (isAdmin()) renderUserTable();
+  if (isAdmin()) {
+    renderUserTable();
+    renderAdminDashboard();
+  }
 }
+
+// ============================================================
+// DASHBOARD REPORT (admin only)
+// ============================================================
+function getEffectiveDurationMinutes(log) {
+  const isResolved = Boolean(log.tanggal_problem_selesai && log.jam_problem_selesai);
+  if (isResolved) {
+    const mins = log.durasi_menit !== null && log.durasi_menit !== undefined
+      ? Number(log.durasi_menit)
+      : calcDurationMinutes(log.tanggal_problem_masuk, log.jam_problem_masuk, log.tanggal_problem_selesai, log.jam_problem_selesai);
+    return { minutes: Number.isFinite(mins) ? mins : 0, isLive: false };
+  }
+  const liveMins = calcDurationMinutes(log.tanggal_problem_masuk, log.jam_problem_masuk, getLocalDateStr(), getLocalTimeStr());
+  return { minutes: liveMins !== null ? liveMins : 0, isLive: true };
+}
+
+function applyDashPreset(preset) {
+  const today = new Date();
+  const todayStr = getLocalDateStr(today);
+  let from = "";
+  let to = "";
+  let label = "Semua Waktu";
+
+  if (preset === "today") {
+    from = todayStr;
+    to = todayStr;
+    label = `Hari Ini (${todayStr})`;
+  } else if (preset === "yesterday") {
+    const y = new Date(today);
+    y.setDate(y.getDate() - 1);
+    const yStr = getLocalDateStr(y);
+    from = yStr;
+    to = yStr;
+    label = `Kemarin (${yStr})`;
+  } else if (preset === "7days") {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 6);
+    from = getLocalDateStr(start);
+    to = todayStr;
+    label = `7 Hari Terakhir (${from} s/d ${to})`;
+  } else if (preset === "month") {
+    const first = new Date(today.getFullYear(), today.getMonth(), 1);
+    from = getLocalDateStr(first);
+    to = todayStr;
+    label = `Bulan Ini (${from} s/d ${to})`;
+  }
+
+  if ($("dashDateFrom")) $("dashDateFrom").value = from;
+  if ($("dashDateTo")) $("dashDateTo").value = to;
+  if ($("dashPeriodLabel")) $("dashPeriodLabel").textContent = `Periode: ${label}`;
+
+  document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.preset === preset);
+  });
+}
+
+function getDashFilteredLogs() {
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const line = $("dashFilterLine")?.value || "all";
+  const prog = $("dashFilterProgress")?.value || "all";
+
+  return state.logs
+    .filter((l) => {
+      const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
+      if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
+      if (dTo && l.tanggal_problem_masuk > dTo) return false;
+      if (line !== "all" && String(l.line) !== line) return false;
+      if (prog === "open" && isResolved) return false;
+      if (prog === "resolved" && !isResolved) return false;
+      return true;
+    })
+    .sort((a, b) => Number(b.id) - Number(a.id));
+}
+
+function renderAdminDashboard() {
+  if (!isAdmin() || !$("dashReportTableBody")) return;
+  const rows = getDashFilteredLogs();
+
+  let openCount = 0;
+  let totalMinutes = 0;
+  const equipMap = new Map();
+
+  rows.forEach((l) => {
+    const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
+    if (!isResolved) openCount++;
+    const { minutes } = getEffectiveDurationMinutes(l);
+    totalMinutes += minutes;
+
+    const eqKey = `${l.line}__${l.kode}__${l.nama_equipment}`;
+    if (!equipMap.has(eqKey)) {
+      equipMap.set(eqKey, {
+        line: l.line,
+        kode: l.kode,
+        nama: l.nama_equipment,
+        count: 0,
+        minutes: 0,
+      });
+    }
+    const eqItem = equipMap.get(eqKey);
+    eqItem.count += 1;
+    eqItem.minutes += minutes;
+  });
+
+  const avgMinutes = rows.length > 0 ? Math.round(totalMinutes / rows.length) : 0;
+  $("dashKpiTotal").textContent = rows.length;
+  $("dashKpiOpen").textContent = openCount;
+  $("dashKpiDowntime").textContent = formatDuration(totalMinutes);
+  $("dashKpiAvg").textContent = formatDuration(avgMinutes);
+  $("dashReportCount").textContent = `${rows.length} data`;
+
+  if (rows.length === 0) {
+    $("dashReportTableBody").innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Tidak ada problem pada rentang waktu ini.</td></tr>`;
+    $("dashTopEquipBody").innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Tidak ada data mesin pada rentang waktu ini.</td></tr>`;
+    return;
+  }
+
+  $("dashReportTableBody").innerHTML = rows
+    .map((l) => {
+      const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
+      const { minutes, isLive } = getEffectiveDurationMinutes(l);
+      const sevBadge = l.status === "critical" ? "badge-critical" : "badge-moderate";
+      const progBadge = isResolved
+        ? `<span class="badge badge-resolved">Resolved</span>`
+        : `<span class="badge badge-open">Open</span>`;
+      const durText = isLive
+        ? `${formatDuration(minutes)} <span class="muted" style="font-size:11px;">(berjalan)</span>`
+        : formatDuration(minutes);
+      const waktuBerakhir = isResolved
+        ? `${escapeHtml(l.tanggal_problem_selesai)}<br>${escapeHtml(l.jam_problem_selesai)}`
+        : `<span class="muted">Belum selesai</span>`;
+
+      return `
+        <tr>
+          <td class="mono">${escapeHtml(l.tanggal_problem_masuk)}<br>${escapeHtml(l.jam_problem_masuk)}</td>
+          <td class="mono">${waktuBerakhir}</td>
+          <td>Line ${escapeHtml(l.line)}</td>
+          <td>
+            <strong class="mono">${escapeHtml(l.kode)}</strong><br>
+            <span class="muted">${escapeHtml(l.nama_equipment)}</span>
+          </td>
+          <td><span class="badge badge-cat">${escapeHtml(l.kategori)}</span></td>
+          <td>${escapeHtml(l.deskripsi_kendala)}</td>
+          <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span></td>
+          <td>${progBadge}</td>
+          <td class="mono">${durText}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const topEquip = Array.from(equipMap.values()).sort(
+    (a, b) => b.minutes - a.minutes || b.count - a.count
+  );
+  $("dashTopEquipBody").innerHTML = topEquip
+    .map((eq, idx) => `
+      <tr>
+        <td class="mono">${idx + 1}</td>
+        <td>Line ${escapeHtml(eq.line)}</td>
+        <td class="mono"><strong>${escapeHtml(eq.kode)}</strong></td>
+        <td>${escapeHtml(eq.nama)}</td>
+        <td class="mono">${eq.count}x</td>
+        <td class="mono"><strong>${formatDuration(eq.minutes)}</strong></td>
+      </tr>
+    `)
+    .join("");
+}
+
+document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    applyDashPreset(btn.dataset.preset);
+    renderAdminDashboard();
+  });
+});
+
+["dashDateFrom", "dashDateTo"].forEach((id) => {
+  $(id)?.addEventListener("change", () => {
+    document.querySelectorAll("#dashPresets .preset-btn").forEach((b) => b.classList.remove("active"));
+    const from = $("dashDateFrom").value || "...";
+    const to = $("dashDateTo").value || "...";
+    $("dashPeriodLabel").textContent = `Periode: Custom (${from} s/d ${to})`;
+    renderAdminDashboard();
+  });
+});
+
+["dashFilterLine", "dashFilterProgress"].forEach((id) => {
+  $(id)?.addEventListener("change", renderAdminDashboard);
+});
+
+$("dashCopyWaBtn")?.addEventListener("click", async () => {
+  const rows = getDashFilteredLogs();
+  const periodText = $("dashPeriodLabel")?.textContent || "Periode: -";
+  let totalMin = 0;
+  let openCount = 0;
+  const itemLines = rows.map((l, idx) => {
+    const { minutes, isLive } = getEffectiveDurationMinutes(l);
+    totalMin += minutes;
+    if (isLive) openCount++;
+    const statusTag = isLive ? "OPEN" : "RESOLVED";
+    const mulai = `${l.tanggal_problem_masuk} ${l.jam_problem_masuk}`;
+    const berakhir = isLive ? "Belum selesai" : `${l.tanggal_problem_selesai} ${l.jam_problem_selesai}`;
+    return `${idx + 1}. [Line ${l.line}] *${l.kode}* (${l.nama_equipment})\n   • Problem: ${l.deskripsi_kendala}\n   • Waktu: ${mulai} s/d ${berakhir}\n   • Durasi: ${formatDuration(minutes)}${isLive ? " (berjalan)" : ""} [${statusTag}]`;
+  });
+
+  const text = [
+    `*REPORT KENDALA MESIN PLANT*`,
+    periodText,
+    `Total Problem: *${rows.length}* (Open: ${openCount})`,
+    `Total Downtime: *${formatDuration(totalMin)}*`,
+    `--------------------------------`,
+    rows.length > 0 ? itemLines.join("\n") : "_Tidak ada kendala tercatat._",
+  ].join("\n");
+
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("Ringkasan Report Dashboard disalin untuk WhatsApp!");
+  } catch {
+    showToast("Gagal menyalin ke clipboard.");
+  }
+});
+
+$("dashExportCsvBtn")?.addEventListener("click", () => {
+  const rows = getDashFilteredLogs();
+  if (rows.length === 0) {
+    showToast("Tidak ada data untuk diexport.");
+    return;
+  }
+  const headers = [
+    "id", "tanggal_mulai", "jam_mulai", "tanggal_berakhir", "jam_berakhir",
+    "line", "kode_mesin", "nama_equipment", "kategori", "deskripsi_kendala",
+    "severity", "status_progress", "durasi_menit", "durasi_terformat"
+  ];
+  const lines = [headers.join(",")];
+  rows.forEach((l) => {
+    const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
+    const { minutes, isLive } = getEffectiveDurationMinutes(l);
+    lines.push([
+      l.id,
+      escapeCsvCell(l.tanggal_problem_masuk),
+      escapeCsvCell(l.jam_problem_masuk),
+      escapeCsvCell(l.tanggal_problem_selesai || ""),
+      escapeCsvCell(l.jam_problem_selesai || ""),
+      escapeCsvCell(l.line),
+      escapeCsvCell(l.kode),
+      escapeCsvCell(l.nama_equipment),
+      escapeCsvCell(l.kategori),
+      escapeCsvCell(l.deskripsi_kendala),
+      escapeCsvCell(l.status),
+      isResolved ? "Resolved" : "Open",
+      minutes,
+      escapeCsvCell(formatDuration(minutes) + (isLive ? " (berjalan)" : "")),
+    ].join(","));
+  });
+  const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  const from = $("dashDateFrom")?.value || "all";
+  const to = $("dashDateTo")?.value || "all";
+  a.href = URL.createObjectURL(blob);
+  a.download = `dashboard_report_${from}_${to}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
 
 // ============================================================
 // MANAJEMEN USER (admin only)
@@ -1481,6 +1751,7 @@ async function loadAppData() {
   } finally {
     populateSelectOptions();
     resetLogFormDefaults();
+    if (isAdmin()) applyDashPreset("today");
     renderAll();
   }
 }

@@ -45,6 +45,7 @@
       </div>
       <nav class="tabs" role="tablist">
         <button class="tab-btn active" data-tab="logsTab">Log Problem</button>
+        <button class="tab-btn admin-only hidden" data-tab="dashboardTab">Dashboard</button>
         <button class="tab-btn admin-only hidden" data-tab="equipTab">Master Equipment</button>
         <button class="tab-btn admin-only hidden" data-tab="userTab">Manajemen User</button>
       </nav>
@@ -243,6 +244,124 @@
               </tr>
             </thead>
             <tbody id="logsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: DASHBOARD REPORT (admin only) -->
+    <section id="dashboardTab" class="tab-panel admin-only hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Dashboard Report Kendala Mesin</h3>
+            <span class="muted" id="dashPeriodLabel">Periode: Hari Ini</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="dashCopyWaBtn" class="btn btn-secondary btn-sm">Copy Report WA</button>
+            <button type="button" id="dashExportCsvBtn" class="btn btn-primary btn-sm">Export CSV</button>
+          </div>
+        </div>
+
+        <div class="dash-presets" id="dashPresets">
+          <button type="button" class="btn btn-sm preset-btn active" data-preset="today">Hari Ini (Daily)</button>
+          <button type="button" class="btn btn-sm preset-btn" data-preset="yesterday">Kemarin</button>
+          <button type="button" class="btn btn-sm preset-btn" data-preset="7days">7 Hari Terakhir</button>
+          <button type="button" class="btn btn-sm preset-btn" data-preset="month">Bulan Ini</button>
+          <button type="button" class="btn btn-sm preset-btn" data-preset="all">Semua Waktu</button>
+        </div>
+
+        <div class="dash-filters">
+          <div class="field">
+            <label for="dashDateFrom">Dari Tanggal</label>
+            <input type="date" id="dashDateFrom" />
+          </div>
+          <div class="field">
+            <label for="dashDateTo">Sampai Tanggal</label>
+            <input type="date" id="dashDateTo" />
+          </div>
+          <div class="field">
+            <label for="dashFilterLine">Line</label>
+            <select id="dashFilterLine">
+              <option value="all">Semua Line</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dashFilterProgress">Progress</label>
+            <select id="dashFilterProgress">
+              <option value="all">Semua Status</option>
+              <option value="open">Open (Belum Selesai)</option>
+              <option value="resolved">Resolved (Selesai)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Periode Terfilter -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Total Problem</span>
+          <strong class="kpi-value" id="dashKpiTotal">0</strong>
+        </div>
+        <div class="kpi-card kpi-open">
+          <span class="kpi-label">Masih Open</span>
+          <strong class="kpi-value" id="dashKpiOpen">0</strong>
+        </div>
+        <div class="kpi-card kpi-critical">
+          <span class="kpi-label">Total Durasi Downtime</span>
+          <strong class="kpi-value" id="dashKpiDowntime">0 mnt</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Rata-rata Durasi</span>
+          <strong class="kpi-value" id="dashKpiAvg">0 mnt</strong>
+        </div>
+      </div>
+
+      <!-- Tabel Utama Report: Mesin, Problem, Durasi -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Detail Report Problem &amp; Durasi</h3>
+          <span class="muted" id="dashReportCount">0 data</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Waktu Mulai</th>
+                <th>Waktu Berakhir</th>
+                <th>Line</th>
+                <th>Mesin / Equipment</th>
+                <th>Kategori</th>
+                <th>Problem / Kendala</th>
+                <th>Severity</th>
+                <th>Status</th>
+                <th>Durasi</th>
+              </tr>
+            </thead>
+            <tbody id="dashReportTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Rekap per Mesin (Top Downtime Equipment) -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Rekap Downtime per Mesin / Equipment</h3>
+          <span class="muted">Diurutkan dari total durasi terbesar</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Line</th>
+                <th>Kode Mesin</th>
+                <th>Nama Equipment</th>
+                <th>Jumlah Problem</th>
+                <th>Total Durasi</th>
+              </tr>
+            </thead>
+            <tbody id="dashTopEquipBody"></tbody>
           </table>
         </div>
       </div>

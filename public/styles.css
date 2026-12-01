@@ -870,6 +870,32 @@ body {
   line-height: 1.6;
 }
 
+/* Dashboard Admin */
+.dash-presets {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.preset-btn {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.preset-btn:hover {
+  background: #e2e8f0;
+}
+.preset-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.dash-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
 /* Logout button in topbar */
 #logoutBtn {
   margin-left: 4px;
