@@ -178,12 +178,24 @@
           <div class="field field-span-2">
             <label for="fReportFiles">Foto / Video Saat Report (Opsional, maks. 25 MB/file)</label>
             <input type="file" id="fReportFiles" accept="image/*,video/*" multiple />
+            <div class="media-capture-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="fReportCamPhoto">📷 Ambil Foto</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="fReportCamVideo">🎥 Rekam Video</button>
+            </div>
+            <input type="file" id="fReportCamPhoto" accept="image/*" capture="environment" class="hidden" />
+            <input type="file" id="fReportCamVideo" accept="video/*" capture="environment" class="hidden" />
             <div id="fReportPreview" class="media-list"></div>
           </div>
 
           <div class="field field-span-2">
             <label for="fResolveFiles">Foto / Video Setelah Resolve (Opsional, maks. 25 MB/file)</label>
             <input type="file" id="fResolveFiles" accept="image/*,video/*" multiple />
+            <div class="media-capture-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="fResolveCamPhoto">📷 Ambil Foto</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="fResolveCamVideo">🎥 Rekam Video</button>
+            </div>
+            <input type="file" id="fResolveCamPhoto" accept="image/*" capture="environment" class="hidden" />
+            <input type="file" id="fResolveCamVideo" accept="video/*" capture="environment" class="hidden" />
             <div id="fResolvePreview" class="media-list"></div>
           </div>
 
@@ -570,11 +582,23 @@
           <div class="media-box">
             <label for="eReportFiles">Foto / Video Saat Report</label>
             <input type="file" id="eReportFiles" accept="image/*,video/*" multiple />
+            <div class="media-capture-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="eReportCamPhoto">📷 Ambil Foto</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="eReportCamVideo">🎥 Rekam Video</button>
+            </div>
+            <input type="file" id="eReportCamPhoto" accept="image/*" capture="environment" class="hidden" />
+            <input type="file" id="eReportCamVideo" accept="video/*" capture="environment" class="hidden" />
             <div id="eReportPreview" class="media-list"></div>
           </div>
           <div class="media-box">
             <label for="eResolveFiles">Foto / Video Setelah Resolve</label>
             <input type="file" id="eResolveFiles" accept="image/*,video/*" multiple />
+            <div class="media-capture-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="eResolveCamPhoto">📷 Ambil Foto</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-camera-target="eResolveCamVideo">🎥 Rekam Video</button>
+            </div>
+            <input type="file" id="eResolveCamPhoto" accept="image/*" capture="environment" class="hidden" />
+            <input type="file" id="eResolveCamVideo" accept="video/*" capture="environment" class="hidden" />
             <div id="eResolvePreview" class="media-list"></div>
           </div>
         </div>

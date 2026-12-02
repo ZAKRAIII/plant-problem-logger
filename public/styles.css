@@ -948,6 +948,14 @@ body {
   color: #475569;
 }
 
+/* Direct Camera Capture Buttons */
+.media-capture-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
 /* Logout button in topbar */
 #logoutBtn {
   margin-left: 4px;

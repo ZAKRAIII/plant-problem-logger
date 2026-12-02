@@ -633,6 +633,30 @@ $("fResolveFiles").addEventListener("change", async (e) => {
   e.target.value = "";
 });
 
+// Direct camera photo & video capture handlers (mobile-friendly)
+document.querySelectorAll("[data-camera-target]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const input = $(btn.dataset.cameraTarget);
+    if (input) input.click();
+  });
+});
+
+[
+  ["fReportCamPhoto", () => state.formReportMedia, renderFormMediaPreviews],
+  ["fReportCamVideo", () => state.formReportMedia, renderFormMediaPreviews],
+  ["fResolveCamPhoto", () => state.formResolveMedia, renderFormMediaPreviews],
+  ["fResolveCamVideo", () => state.formResolveMedia, renderFormMediaPreviews],
+  ["eReportCamPhoto", () => state.editReportMedia, renderEditMediaPreviews],
+  ["eReportCamVideo", () => state.editReportMedia, renderEditMediaPreviews],
+  ["eResolveCamPhoto", () => state.editResolveMedia, renderEditMediaPreviews],
+  ["eResolveCamVideo", () => state.editResolveMedia, renderEditMediaPreviews],
+].forEach(([inputId, getTargetArr, renderFn]) => {
+  $(inputId)?.addEventListener("change", async (e) => {
+    await uploadMediaFiles(e.target.files, getTargetArr(), renderFn);
+    e.target.value = "";
+  });
+});
+
 function resetLogFormDefaults() {
   $("fTanggalMasuk").value = getLocalDateStr();
   $("fJamMasuk").value = getLocalTimeStr();
