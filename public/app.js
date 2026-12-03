@@ -707,6 +707,10 @@ function populateSelectOptions() {
     state.shifts.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   $("fShift").innerHTML = shiftOpts;
   $("eShift").innerHTML = shiftOpts;
+  if ($("dashFilterShift")) {
+    $("dashFilterShift").innerHTML = `<option value="all">Semua Shift</option>` +
+      state.shifts.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  }
 
   populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
 }
@@ -1663,6 +1667,7 @@ function getDashFilteredLogs() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
+  const shift = $("dashFilterShift")?.value || "all";
   const prog = $("dashFilterProgress")?.value || "all";
   const minDur = $("dashFilterMinDuration")?.value || "all";
   const impact = $("dashFilterImpact")?.value || "all";
@@ -1673,6 +1678,7 @@ function getDashFilteredLogs() {
       if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
       if (dTo && l.tanggal_problem_masuk > dTo) return false;
       if (line !== "all" && String(l.line) !== line) return false;
+      if (shift !== "all" && String(l.shift || "") !== shift) return false;
       if (prog === "open" && isResolved) return false;
       if (prog === "resolved" && !isResolved) return false;
       if (impact === "prod" && l.menghambat_produksi !== true) return false;
@@ -1869,7 +1875,7 @@ document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
   });
 });
 
-["dashFilterLine", "dashFilterProgress", "dashFilterMinDuration", "dashFilterImpact"].forEach((id) => {
+["dashFilterLine", "dashFilterShift", "dashFilterProgress", "dashFilterMinDuration", "dashFilterImpact"].forEach((id) => {
   $(id)?.addEventListener("change", renderAdminDashboard);
 });
 
