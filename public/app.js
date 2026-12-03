@@ -10,6 +10,8 @@ const state = {
   currentUser: null, // { id, username, full_name, role }
   baleToday: { tanggal: "", total_bale: 0, updated_at: "", updated_by: "" },
   baleHistory: [],
+  prodSessions: [],
+  logsPage: 1,
   formReportMedia: [],
   formResolveMedia: [],
   editReportMedia: [],
@@ -671,6 +673,26 @@ function populateSelectOptions() {
       allLines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
   }
 
+  if ($("baleLineSelect")) {
+    const baleLines = lines.length > 0 ? lines : ["1", "2", "3"];
+    const curBaleLine = $("baleLineSelect").value;
+    $("baleLineSelect").innerHTML = baleLines
+      .map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`)
+      .join("");
+    if (curBaleLine && baleLines.includes(curBaleLine)) {
+      $("baleLineSelect").value = curBaleLine;
+    }
+  }
+
+  const prodLines = lines.length > 0 ? lines : ["1", "2", "3"];
+  const prodLineOpts = prodLines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
+  if ($("prodLineSelect")) {
+    const cur = $("prodLineSelect").value;
+    $("prodLineSelect").innerHTML = prodLineOpts;
+    if (cur && prodLines.includes(cur)) $("prodLineSelect").value = cur;
+  }
+  if ($("pmLine")) $("pmLine").innerHTML = prodLineOpts;
+
   const catOpts = state.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
   $("fKategori").innerHTML = catOpts;
   $("eKategori").innerHTML = catOpts;
@@ -685,6 +707,8 @@ function populateSelectOptions() {
     state.shifts.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   $("fShift").innerHTML = shiftOpts;
   $("eShift").innerHTML = shiftOpts;
+  if ($("prodShiftSelect")) $("prodShiftSelect").innerHTML = shiftOpts;
+  if ($("pmShift")) $("pmShift").innerHTML = shiftOpts;
 
   populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
 }
@@ -964,9 +988,30 @@ function getFilteredLogs() {
     .sort((a, b) => Number(b.id) - Number(a.id));
 }
 
+const LOGS_PER_PAGE = 20;
+
 function renderLogsTable() {
-  const rows = getFilteredLogs();
-  $("logCountInfo").textContent = `${rows.length} dari ${state.logs.length} log`;
+  const allFiltered = getFilteredLogs();
+  const totalPages = Math.max(1, Math.ceil(allFiltered.length / LOGS_PER_PAGE));
+  if (state.logsPage > totalPages) state.logsPage = totalPages;
+  if (state.logsPage < 1) state.logsPage = 1;
+
+  const startIdx = (state.logsPage - 1) * LOGS_PER_PAGE;
+  const rows = allFiltered.slice(startIdx, startIdx + LOGS_PER_PAGE);
+
+  if (allFiltered.length === 0) {
+    $("logCountInfo").textContent = `0 dari ${state.logs.length} log`;
+  } else {
+    $("logCountInfo").textContent = `${startIdx + 1}–${startIdx + rows.length} dari ${allFiltered.length} log`;
+  }
+
+  const pagEl = $("logsPagination");
+  if (pagEl) {
+    pagEl.classList.toggle("hidden", totalPages <= 1);
+    $("logsPageInfo").textContent = `Halaman ${state.logsPage} dari ${totalPages}`;
+    $("logsPrevPageBtn").disabled = state.logsPage <= 1;
+    $("logsNextPageBtn").disabled = state.logsPage >= totalPages;
+  }
 
   if (rows.length === 0) {
     $("logsTableBody").innerHTML = `<tr><td colspan="14" class="muted" style="text-align:center;padding:24px;">Tidak ada data log yang sesuai filter.</td></tr>`;
@@ -1029,11 +1074,31 @@ function renderLogsTable() {
 }
 
 ["filterSearch", "filterProgress", "filterLine", "filterKategori", "filterStatus", "filterDateFrom", "filterDateTo"].forEach((id) => {
-  $(id).addEventListener("input", renderLogsTable);
-  $(id).addEventListener("change", renderLogsTable);
+  const onFilterChange = () => {
+    state.logsPage = 1;
+    renderLogsTable();
+  };
+  $(id).addEventListener("input", onFilterChange);
+  $(id).addEventListener("change", onFilterChange);
+});
+
+$("logsPrevPageBtn")?.addEventListener("click", () => {
+  if (state.logsPage > 1) {
+    state.logsPage--;
+    renderLogsTable();
+  }
+});
+
+$("logsNextPageBtn")?.addEventListener("click", () => {
+  const totalPages = Math.max(1, Math.ceil(getFilteredLogs().length / LOGS_PER_PAGE));
+  if (state.logsPage < totalPages) {
+    state.logsPage++;
+    renderLogsTable();
+  }
 });
 
 $("resetFilterBtn").addEventListener("click", () => {
+  state.logsPage = 1;
   $("filterSearch").value = "";
   $("filterProgress").value = "all";
   $("filterLine").value = "all";
@@ -1533,6 +1598,8 @@ function canViewDashboard() {
 
 function renderAll() {
   renderDashboard();
+  renderBaleCounter();
+  renderProdWidget();
   renderLogsTable();
   renderEquipTable();
   if (isAdmin()) renderUserTable();
@@ -1657,14 +1724,38 @@ function renderAdminDashboard() {
   const avgMinutes = rows.length > 0 ? Math.round(shownTotalMinutes / rows.length) : 0;
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
+
+  const prodRows = getFilteredProdSessions();
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const lineFilter = $("dashFilterLine")?.value || "all";
+  const allProdDowntimeMin = state.logs
+    .filter((l) => {
+      if (l.menghambat_produksi !== true) return false;
+      if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
+      if (dTo && l.tanggal_problem_masuk > dTo) return false;
+      if (lineFilter !== "all" && String(l.line) !== lineFilter) return false;
+      return true;
+    })
+    .reduce((acc, l) => acc + getEffectiveDurationMinutes(l).minutes, 0);
+  const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
+  const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
+  const baleRate = prodNetMin > 0 ? (totalBale / (prodNetMin / 60)).toFixed(1) : "0";
+
   $("dashKpiTotal").textContent = rows.length;
   $("dashKpiOpen").textContent = openCount;
   $("dashKpiDowntime").textContent = formatDuration(shownTotalMinutes);
   $("dashKpiAvg").textContent = formatDuration(avgMinutes);
   if ($("dashKpiBale")) $("dashKpiBale").textContent = `${totalBale} Bale`;
+  if ($("dashKpiProdNet")) $("dashKpiProdNet").textContent = formatDuration(prodNetMin);
+  if ($("dashKpiProdGross")) $("dashKpiProdGross").textContent = formatDuration(prodGrossMin);
+  if ($("dashKpiAvail")) $("dashKpiAvail").textContent = availPct !== null ? `${availPct}%` : "-";
+  if ($("dashKpiBaleRate")) $("dashKpiBaleRate").textContent = `${baleRate} Bale/jam`;
   $("dashReportCount").textContent = `${rows.length} data`;
 
   renderDashBaleTable(baleRows);
+  renderDashProdTable(prodRows);
 
   if (rows.length === 0) {
     $("dashReportTableBody").innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Tidak ada problem pada rentang waktu ini.</td></tr>`;
@@ -1729,9 +1820,11 @@ function renderAdminDashboard() {
 function getFilteredBaleHistory() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
+  const line = $("dashFilterLine")?.value || "all";
   return (state.baleHistory || []).filter((b) => {
     if (dFrom && b.tanggal < dFrom) return false;
     if (dTo && b.tanggal > dTo) return false;
+    if (line !== "all" && String(b.line || "1") !== line) return false;
     return true;
   });
 }
@@ -1740,7 +1833,7 @@ function renderDashBaleTable(baleRows) {
   const tbody = $("dashBaleBody");
   if (!tbody) return;
   if (!baleRows || baleRows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">Belum ada catatan produksi Bale RDF pada rentang waktu ini.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">Belum ada catatan produksi Bale RDF pada rentang waktu ini.</td></tr>`;
     return;
   }
   tbody.innerHTML = baleRows
@@ -1751,6 +1844,7 @@ function renderDashBaleTable(baleRows) {
       return `
         <tr>
           <td class="mono">${escapeHtml(b.tanggal)}</td>
+          <td>Line ${escapeHtml(b.line || "1")}</td>
           <td class="mono"><strong>${Number(b.total_bale) || 0} Bale</strong></td>
           <td class="mono">${escapeHtml(updTime)}</td>
           <td>${escapeHtml(b.updated_by || "-")}</td>
@@ -1798,6 +1892,10 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
 
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
+  const prodRows = getFilteredProdSessions();
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const prodNetMin = Math.max(0, prodGrossMin - totalMin);
+  const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
 
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
@@ -1805,6 +1903,7 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
     `Total Produksi Bale RDF: *${totalBale} Bale*`,
+    `Waktu Produksi Efektif: *${formatDuration(prodNetMin)}* (Bruto: ${formatDuration(prodGrossMin)}${availPct !== null ? `, Avail: ${availPct}%` : ""})`,
     `--------------------------------`,
     rows.length > 0 ? itemLines.join("\n") : "_Tidak ada kendala tercatat._",
   ].join("\n");
@@ -2115,23 +2214,40 @@ $("tutorialModal")?.addEventListener("click", (e) => {
 });
 
 // ============================================================
-// COUNTER BALE RDF HARIAN (F11 — counter up & reset per 00:00)
+// COUNTER BALE RDF HARIAN PER LINE (F11 — counter up & reset per 00:00)
 // ============================================================
 function renderBaleCounter() {
   const todayStr = getLocalDateStr();
-  if (state.baleToday.tanggal !== todayStr) {
-    state.baleToday = { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
+  const todayRows = (state.baleHistory || []).filter((r) => r.tanggal === todayStr);
+  const totalAll = todayRows.reduce((acc, r) => acc + (Number(r.total_bale) || 0), 0);
+
+  if ($("baleTodayDate")) $("baleTodayDate").textContent = todayStr;
+  if ($("baleTodayCount")) $("baleTodayCount").textContent = totalAll;
+
+  if ($("balePerLineList")) {
+    const lines = getUniqueLines(true);
+    const displayLines = lines.length > 0 ? lines : ["1", "2", "3"];
+    const byLine = new Map(todayRows.map((r) => [String(r.line || "1"), Number(r.total_bale) || 0]));
+    todayRows.forEach((r) => {
+      const k = String(r.line || "1");
+      if (!displayLines.includes(k)) displayLines.push(k);
+    });
+    $("balePerLineList").innerHTML = displayLines
+      .map((l) => `<span class="bale-line-pill">Line ${escapeHtml(l)}: <strong>${byLine.get(String(l)) ?? 0}</strong></span>`)
+      .join("");
   }
-  if ($("baleTodayDate")) $("baleTodayDate").textContent = state.baleToday.tanggal;
-  if ($("baleTodayCount")) $("baleTodayCount").textContent = state.baleToday.total_bale ?? 0;
+
   if ($("baleLastUpdated")) {
-    if (state.baleToday.updated_at) {
-      const timePart = new Date(state.baleToday.updated_at).toLocaleTimeString("id-ID", {
+    const latest = todayRows
+      .filter((r) => r.updated_at)
+      .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))[0];
+    if (latest) {
+      const timePart = new Date(latest.updated_at).toLocaleTimeString("id-ID", {
         hour: "2-digit",
         minute: "2-digit",
       });
-      const byPart = state.baleToday.updated_by ? ` oleh ${state.baleToday.updated_by}` : "";
-      $("baleLastUpdated").textContent = `Update terakhir ${timePart}${byPart}`;
+      const byPart = latest.updated_by ? ` oleh ${latest.updated_by}` : "";
+      $("baleLastUpdated").textContent = `Update terakhir Line ${latest.line || "1"} jam ${timePart}${byPart}`;
     } else {
       $("baleLastUpdated").textContent = "Belum ada update hari ini";
     }
@@ -2141,20 +2257,16 @@ function renderBaleCounter() {
 async function loadBaleCounter() {
   const todayStr = getLocalDateStr();
   if (!isSupabaseMode()) {
-    state.baleToday = { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
     state.baleHistory = [];
     renderBaleCounter();
     return;
   }
   try {
-    const rows = await supabaseRest(`bale_daily_counters?select=*&order=tanggal.desc`);
+    const rows = await supabaseRest(`bale_daily_counters?select=*&order=tanggal.desc,line.asc`);
     state.baleHistory = rows || [];
-    const todayRow = state.baleHistory.find((r) => r.tanggal === todayStr);
-    state.baleToday = todayRow || { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
   } catch (err) {
     console.warn("Bale counter load:", err.message);
     state.baleHistory = [];
-    state.baleToday = { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
   }
   renderBaleCounter();
 }
@@ -2170,10 +2282,13 @@ async function incrementBaleCounter(delta) {
     return;
   }
   const todayStr = getLocalDateStr();
+  const selectedLine = $("baleLineSelect")?.value || "1";
   const actor = state.currentUser.full_name || state.currentUser.username || "";
   try {
-    // Ambil nilai terbaru hari ini dari server agar tidak menimpa update teknisi lain
-    const existing = await supabaseRest(`bale_daily_counters?tanggal=eq.${todayStr}&select=*`);
+    // Ambil nilai terbaru hari ini untuk line terpilih agar tidak menimpa update teknisi lain
+    const existing = await supabaseRest(
+      `bale_daily_counters?tanggal=eq.${todayStr}&line=eq.${encodeURIComponent(selectedLine)}&select=*`
+    );
     const currentTotal = existing && existing.length > 0 ? Number(existing[0].total_bale) || 0 : 0;
     const newTotal = currentTotal + addVal;
 
@@ -2182,23 +2297,27 @@ async function incrementBaleCounter(delta) {
       headers: { Prefer: "resolution=merge-duplicates,return=representation" },
       body: JSON.stringify({
         tanggal: todayStr,
+        line: selectedLine,
         total_bale: newTotal,
         updated_at: new Date().toISOString(),
         updated_by: actor,
       }),
     });
-    state.baleToday = rows && rows[0] ? rows[0] : {
+    const saved = rows && rows[0] ? rows[0] : {
       tanggal: todayStr,
+      line: selectedLine,
       total_bale: newTotal,
       updated_at: new Date().toISOString(),
       updated_by: actor,
     };
-    const hIdx = state.baleHistory.findIndex((r) => r.tanggal === todayStr);
-    if (hIdx !== -1) state.baleHistory[hIdx] = state.baleToday;
-    else state.baleHistory.unshift(state.baleToday);
+    const hIdx = state.baleHistory.findIndex(
+      (r) => r.tanggal === todayStr && String(r.line || "1") === String(selectedLine)
+    );
+    if (hIdx !== -1) state.baleHistory[hIdx] = saved;
+    else state.baleHistory.unshift(saved);
     renderBaleCounter();
     if (canViewDashboard()) renderAdminDashboard();
-    showToast(`+${addVal} Bale ditambahkan (Total hari ini: ${state.baleToday.total_bale})`);
+    showToast(`+${addVal} Bale Line ${selectedLine} (Total Line ${selectedLine}: ${saved.total_bale})`);
   } catch (err) {
     showToast("Gagal update Bale: " + err.message);
   }
@@ -2213,6 +2332,275 @@ $("baleAddBtn")?.addEventListener("click", async () => {
   await incrementBaleCounter(val);
   if ($("baleAddInput")) $("baleAddInput").value = "";
 });
+
+// ============================================================
+// WAKTU PRODUKSI PER LINE (F12 Opsi C — Start/Stop + Manual)
+// ============================================================
+function getProdSessionMinutes(s) {
+  if (s.waktu_selesai) {
+    const mins = s.durasi_menit !== null && s.durasi_menit !== undefined
+      ? Number(s.durasi_menit)
+      : calcDurationMinutes(s.tanggal, s.waktu_mulai, s.tanggal, s.waktu_selesai);
+    return { minutes: Number.isFinite(mins) ? mins : 0, isLive: false };
+  }
+  const live = calcDurationMinutes(s.tanggal, s.waktu_mulai, getLocalDateStr(), getLocalTimeStr());
+  return { minutes: live !== null ? live : 0, isLive: true };
+}
+
+function getFilteredProdSessions() {
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const line = $("dashFilterLine")?.value || "all";
+  return (state.prodSessions || []).filter((s) => {
+    if (dFrom && s.tanggal < dFrom) return false;
+    if (dTo && s.tanggal > dTo) return false;
+    if (line !== "all" && String(s.line) !== line) return false;
+    return true;
+  });
+}
+
+function renderDashProdTable(prodRows) {
+  const tbody = $("dashProdBody");
+  if (!tbody) return;
+  if (!prodRows || prodRows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Belum ada sesi waktu produksi pada rentang waktu ini.</td></tr>`;
+    return;
+  }
+  const canEditProd = state.currentUser && (isAdmin() || state.currentUser.role === "teknisi");
+  tbody.innerHTML = prodRows
+    .map((s) => {
+      const { minutes, isLive } = getProdSessionMinutes(s);
+      const selesaiHtml = s.waktu_selesai
+        ? escapeHtml(s.waktu_selesai)
+        : `<span class="badge badge-resolved">Berjalan</span>`;
+      const durHtml = isLive
+        ? `${formatDuration(minutes)} <span class="muted" style="font-size:11px;">(berjalan)</span>`
+        : formatDuration(minutes);
+      const actionHtml = canEditProd
+        ? `<td><div class="actions-cell">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="openProdSessionModal(${s.id})">Edit</button>
+            ${isAdmin() ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteProdSession(${s.id})">Hapus</button>` : ""}
+           </div></td>`
+        : `<td class="auth-only hidden"></td>`;
+      return `
+        <tr>
+          <td class="mono">${escapeHtml(s.tanggal)}</td>
+          <td>Line ${escapeHtml(s.line)}</td>
+          <td>${escapeHtml(s.shift || "-")}</td>
+          <td class="mono">${escapeHtml(s.waktu_mulai)}</td>
+          <td class="mono">${selesaiHtml}</td>
+          <td class="mono"><strong>${durHtml}</strong></td>
+          <td>${escapeHtml(s.catatan || "-")}</td>
+          <td>${escapeHtml(s.created_by || "-")}</td>
+          ${actionHtml}
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function renderProdWidget() {
+  const todayStr = getLocalDateStr();
+  const todaySessions = (state.prodSessions || []).filter((s) => s.tanggal === todayStr);
+  const todayGross = todaySessions.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const todayProdDowntime = (state.logs || [])
+    .filter((l) => l.tanggal_problem_masuk === todayStr && l.menghambat_produksi === true)
+    .reduce((acc, l) => acc + getEffectiveDurationMinutes(l).minutes, 0);
+  const todayNet = Math.max(0, todayGross - todayProdDowntime);
+
+  if ($("prodTodayDate")) $("prodTodayDate").textContent = todayStr;
+  if ($("prodTodayGross")) $("prodTodayGross").textContent = formatDuration(todayGross);
+  if ($("prodTodayNet")) $("prodTodayNet").textContent = formatDuration(todayNet);
+
+  if ($("prodPerLineList")) {
+    const lines = getUniqueLines(true);
+    const displayLines = lines.length > 0 ? lines : ["1", "2", "3"];
+    $("prodPerLineList").innerHTML = displayLines
+      .map((l) => {
+        const lineSessions = todaySessions.filter((s) => String(s.line) === String(l));
+        const active = lineSessions.find((s) => !s.waktu_selesai);
+        const totalMin = lineSessions.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+        if (active) {
+          return `<span class="bale-line-pill" style="border-color:#86efac;background:#f0fdf4;color:#166534;">🟢 Line ${escapeHtml(l)}: Jalan (${formatDuration(totalMin)})</span>`;
+        }
+        return `<span class="bale-line-pill">Line ${escapeHtml(l)}: <strong>${formatDuration(totalMin)}</strong></span>`;
+      })
+      .join("");
+  }
+
+  // Toggle Start / Stop button for selected line
+  const selLine = $("prodLineSelect")?.value || "1";
+  const runningOnSel = todaySessions.find((s) => String(s.line) === String(selLine) && !s.waktu_selesai);
+  if ($("prodStartBtn")) $("prodStartBtn").classList.toggle("hidden", Boolean(runningOnSel));
+  if ($("prodStopBtn")) $("prodStopBtn").classList.toggle("hidden", !runningOnSel);
+}
+
+async function loadProdSessions() {
+  if (!isSupabaseMode()) {
+    state.prodSessions = [];
+    renderProdWidget();
+    return;
+  }
+  try {
+    const rows = await supabaseRest("production_sessions?select=*&order=tanggal.desc,id.desc");
+    state.prodSessions = rows || [];
+  } catch (err) {
+    console.warn("Prod sessions load:", err.message);
+    state.prodSessions = [];
+  }
+  renderProdWidget();
+}
+
+$("prodLineSelect")?.addEventListener("change", renderProdWidget);
+
+$("prodStartBtn")?.addEventListener("click", async () => {
+  if (!state.currentUser || state.currentUser.role === "guest") return;
+  const todayStr = getLocalDateStr();
+  const line = $("prodLineSelect")?.value || "1";
+  const shift = $("prodShiftSelect")?.value || "";
+  const nowTime = getLocalTimeStr();
+  const actor = state.currentUser.full_name || state.currentUser.username || "";
+  try {
+    const rows = await supabaseRest("production_sessions", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        tanggal: todayStr,
+        line,
+        shift,
+        waktu_mulai: nowTime,
+        waktu_selesai: "",
+        durasi_menit: null,
+        catatan: "",
+        created_by: actor,
+      }),
+    });
+    if (rows && rows[0]) state.prodSessions.unshift(rows[0]);
+    renderProdWidget();
+    if (canViewDashboard()) renderAdminDashboard();
+    showToast(`Produksi Line ${line} dimulai (${nowTime})`);
+  } catch (err) {
+    showToast("Gagal start produksi: " + err.message);
+  }
+});
+
+$("prodStopBtn")?.addEventListener("click", async () => {
+  if (!state.currentUser || state.currentUser.role === "guest") return;
+  const todayStr = getLocalDateStr();
+  const line = $("prodLineSelect")?.value || "1";
+  const running = (state.prodSessions || []).find(
+    (s) => s.tanggal === todayStr && String(s.line) === String(line) && !s.waktu_selesai
+  );
+  if (!running) return;
+  const nowTime = getLocalTimeStr();
+  const dur = calcDurationMinutes(running.tanggal, running.waktu_mulai, todayStr, nowTime);
+  try {
+    const rows = await supabaseRest(`production_sessions?id=eq.${running.id}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ waktu_selesai: nowTime, durasi_menit: dur }),
+    });
+    if (rows && rows[0]) {
+      const idx = state.prodSessions.findIndex((x) => Number(x.id) === Number(running.id));
+      if (idx !== -1) state.prodSessions[idx] = rows[0];
+    }
+    renderProdWidget();
+    if (canViewDashboard()) renderAdminDashboard();
+    showToast(`Produksi Line ${line} dihentikan (${formatDuration(dur)})`);
+  } catch (err) {
+    showToast("Gagal stop produksi: " + err.message);
+  }
+});
+
+window.openProdSessionModal = function (id = null) {
+  if (!state.currentUser || state.currentUser.role === "guest") return;
+  if (id) {
+    const s = state.prodSessions.find((x) => Number(x.id) === Number(id));
+    if (!s) return;
+    $("prodModalTitle").textContent = `Edit Sesi Produksi #${s.id}`;
+    $("prodSessionId").value = s.id;
+    $("pmTanggal").value = s.tanggal;
+    $("pmLine").value = String(s.line);
+    $("pmShift").value = s.shift || "";
+    $("pmMulai").value = s.waktu_mulai || "";
+    $("pmSelesai").value = s.waktu_selesai || "";
+    $("pmCatatan").value = s.catatan || "";
+  } else {
+    $("prodModalTitle").textContent = "+ Input Manual Waktu Produksi";
+    $("prodSessionId").value = "";
+    $("pmTanggal").value = getLocalDateStr();
+    $("pmLine").value = $("prodLineSelect")?.value || "1";
+    $("pmShift").value = $("prodShiftSelect")?.value || "";
+    $("pmMulai").value = "08:00:00";
+    $("pmSelesai").value = getLocalTimeStr();
+    $("pmCatatan").value = "";
+  }
+  $("prodSessionModal").classList.remove("hidden");
+};
+
+function closeProdModal() {
+  $("prodSessionModal")?.classList.add("hidden");
+}
+$("prodManualBtn")?.addEventListener("click", () => openProdSessionModal(null));
+$("dashAddProdBtn")?.addEventListener("click", () => openProdSessionModal(null));
+$("closeProdModalBtn")?.addEventListener("click", closeProdModal);
+$("cancelProdModalBtn")?.addEventListener("click", closeProdModal);
+
+$("prodSessionForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.currentUser || state.currentUser.role === "guest") return;
+  const id = $("prodSessionId").value;
+  const tanggal = $("pmTanggal").value;
+  const line = $("pmLine").value;
+  const shift = $("pmShift").value;
+  const waktu_mulai = $("pmMulai").value;
+  const waktu_selesai = $("pmSelesai").value;
+  const catatan = $("pmCatatan").value.trim();
+  const durasi_menit = waktu_selesai ? calcDurationMinutes(tanggal, waktu_mulai, tanggal, waktu_selesai) : null;
+  const actor = state.currentUser.full_name || state.currentUser.username || "";
+
+  try {
+    if (id) {
+      const rows = await supabaseRest(`production_sessions?id=eq.${id}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ tanggal, line, shift, waktu_mulai, waktu_selesai, durasi_menit, catatan }),
+      });
+      if (rows && rows[0]) {
+        const idx = state.prodSessions.findIndex((x) => Number(x.id) === Number(id));
+        if (idx !== -1) state.prodSessions[idx] = rows[0];
+      }
+      showToast(`Sesi produksi #${id} diperbarui`);
+    } else {
+      const rows = await supabaseRest("production_sessions", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ tanggal, line, shift, waktu_mulai, waktu_selesai, durasi_menit, catatan, created_by: actor }),
+      });
+      if (rows && rows[0]) state.prodSessions.unshift(rows[0]);
+      showToast("Sesi waktu produksi ditambahkan");
+    }
+    closeProdModal();
+    renderProdWidget();
+    if (canViewDashboard()) renderAdminDashboard();
+  } catch (err) {
+    showToast("Gagal menyimpan sesi: " + err.message);
+  }
+});
+
+window.deleteProdSession = async function (id) {
+  if (!isAdmin()) return;
+  if (!confirm(`Yakin hapus sesi waktu produksi #${id}?`)) return;
+  try {
+    await supabaseRest(`production_sessions?id=eq.${id}`, { method: "DELETE" });
+    state.prodSessions = state.prodSessions.filter((x) => Number(x.id) !== Number(id));
+    renderProdWidget();
+    if (canViewDashboard()) renderAdminDashboard();
+    showToast(`Sesi #${id} dihapus`);
+  } catch (err) {
+    showToast("Gagal menghapus: " + err.message);
+  }
+};
 
 async function loadAppData() {
   try {
@@ -2238,7 +2626,7 @@ async function loadAppData() {
     populateSelectOptions();
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
-    await loadBaleCounter();
+    await Promise.all([loadBaleCounter(), loadProdSessions()]);
     renderAll();
     maybeShowTutorial();
   }

@@ -92,11 +92,13 @@
             <span class="kpi-label">Produksi Bale RDF Hari Ini (<span id="baleTodayDate">-</span>)</span>
             <div class="bale-value-wrap">
               <strong class="bale-value" id="baleTodayCount">0</strong>
-              <span class="muted">Bale</span>
+              <span class="muted">Bale (Total)</span>
               <span class="muted bale-meta" id="baleLastUpdated">Belum ada update hari ini</span>
             </div>
+            <div id="balePerLineList" class="bale-line-badges"></div>
           </div>
           <div class="bale-controls auth-only hidden">
+            <select id="baleLineSelect" class="bale-line-select" title="Pilih Line"></select>
             <button type="button" class="btn btn-secondary btn-sm bale-quick-btn" data-bale-add="1">+1</button>
             <button type="button" class="btn btn-secondary btn-sm bale-quick-btn" data-bale-add="5">+5</button>
             <button type="button" class="btn btn-secondary btn-sm bale-quick-btn" data-bale-add="10">+10</button>
@@ -104,6 +106,27 @@
               <input type="number" id="baleAddInput" min="1" step="1" placeholder="+ N" class="bale-input" />
               <button type="button" id="baleAddBtn" class="btn btn-primary btn-sm">Tambah Bale</button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Waktu Produksi Hari Ini (Start / Stop + Manual) -->
+      <div class="card bale-card">
+        <div class="bale-row">
+          <div class="bale-info">
+            <span class="kpi-label">Waktu Produksi Hari Ini (<span id="prodTodayDate">-</span>)</span>
+            <div class="bale-value-wrap">
+              <strong class="bale-value" id="prodTodayNet" style="color:var(--success);">0 mnt</strong>
+              <span class="muted">Efektif (Bruto: <span id="prodTodayGross">0 mnt</span>)</span>
+            </div>
+            <div id="prodPerLineList" class="bale-line-badges"></div>
+          </div>
+          <div class="bale-controls auth-only hidden">
+            <select id="prodLineSelect" class="bale-line-select" title="Pilih Line"></select>
+            <select id="prodShiftSelect" class="bale-line-select" title="Pilih Shift"></select>
+            <button type="button" id="prodStartBtn" class="btn btn-success btn-sm">▶ Start Produksi</button>
+            <button type="button" id="prodStopBtn" class="btn btn-danger btn-sm hidden">⏹ Stop Produksi</button>
+            <button type="button" id="prodManualBtn" class="btn btn-ghost btn-sm">+ Input Manual</button>
           </div>
         </div>
       </div>
@@ -291,6 +314,11 @@
             <tbody id="logsTableBody"></tbody>
           </table>
         </div>
+        <div id="logsPagination" class="pagination-bar hidden">
+          <button type="button" id="logsPrevPageBtn" class="btn btn-ghost btn-sm">← Sebelumnya</button>
+          <span id="logsPageInfo" class="muted">Halaman 1 dari 1</span>
+          <button type="button" id="logsNextPageBtn" class="btn btn-ghost btn-sm">Berikutnya →</button>
+        </div>
       </div>
     </section>
 
@@ -379,6 +407,16 @@
           <span class="kpi-label">Total Bale RDF</span>
           <strong class="kpi-value" id="dashKpiBale">0 Bale</strong>
         </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Waktu Produksi Efektif</span>
+          <strong class="kpi-value" id="dashKpiProdNet">0 mnt</strong>
+          <span class="muted" style="font-size:11px;">Bruto: <span id="dashKpiProdGross">0 mnt</span></span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Availability / Produktivitas</span>
+          <strong class="kpi-value" id="dashKpiAvail">-</strong>
+          <span class="muted" style="font-size:11px;" id="dashKpiBaleRate">0 Bale/jam</span>
+        </div>
       </div>
 
       <!-- Tabel Utama Report: Mesin, Problem, Durasi -->
@@ -441,12 +479,42 @@
             <thead>
               <tr>
                 <th>Tanggal</th>
+                <th>Line</th>
                 <th>Total Bale</th>
                 <th>Update Terakhir</th>
                 <th>Diupdate Oleh</th>
               </tr>
             </thead>
             <tbody id="dashBaleBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Rekap Sesi Waktu Produksi -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Rekap Sesi Waktu Produksi</h3>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="muted">Sesuai filter tanggal &amp; Line</span>
+            <button type="button" id="dashAddProdBtn" class="btn btn-primary btn-sm auth-only hidden">+ Tambah Sesi</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Line</th>
+                <th>Shift</th>
+                <th>Waktu Mulai</th>
+                <th>Waktu Selesai</th>
+                <th>Durasi Operasi</th>
+                <th>Catatan</th>
+                <th>Dicatat Oleh</th>
+                <th class="auth-only hidden">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="dashProdBody"></tbody>
           </table>
         </div>
       </div>
@@ -844,6 +912,49 @@
           <button type="button" id="nextTutorialBtn" class="btn btn-primary btn-sm">Lanjut</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Input / Edit Sesi Waktu Produksi -->
+  <div id="prodSessionModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="prodModalTitle">+ Input / Koreksi Waktu Produksi</h2>
+        <button type="button" id="closeProdModalBtn" class="btn-close">&times;</button>
+      </div>
+      <form id="prodSessionForm" class="modal-body">
+        <input type="hidden" id="prodSessionId" />
+        <div class="field">
+          <label for="pmTanggal">Tanggal *</label>
+          <input type="date" id="pmTanggal" required />
+        </div>
+        <div class="field">
+          <label for="pmLine">Line *</label>
+          <select id="pmLine" required></select>
+        </div>
+        <div class="field">
+          <label for="pmShift">Shift</label>
+          <select id="pmShift"></select>
+        </div>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+          <div class="field">
+            <label for="pmMulai">Waktu Mulai *</label>
+            <input type="time" id="pmMulai" step="1" required />
+          </div>
+          <div class="field">
+            <label for="pmSelesai">Waktu Selesai (kosong = berjalan)</label>
+            <input type="time" id="pmSelesai" step="1" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="pmCatatan">Catatan (Opsional)</label>
+          <input type="text" id="pmCatatan" placeholder="Contoh: koreksi lupa tekan stop" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="cancelProdModalBtn" class="btn btn-ghost">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Sesi</button>
+        </div>
+      </form>
     </div>
   </div>
 
