@@ -123,7 +123,6 @@
           </div>
           <div class="bale-controls auth-only hidden">
             <select id="prodLineSelect" class="bale-line-select" title="Pilih Line"></select>
-            <select id="prodShiftSelect" class="bale-line-select" title="Pilih Shift"></select>
             <button type="button" id="prodStartBtn" class="btn btn-success btn-sm">▶ Start Produksi</button>
             <button type="button" id="prodStopBtn" class="btn btn-danger btn-sm hidden">⏹ Stop Produksi</button>
             <button type="button" id="prodManualBtn" class="btn btn-ghost btn-sm">+ Input Manual</button>
@@ -505,7 +504,6 @@
               <tr>
                 <th>Tanggal</th>
                 <th>Line</th>
-                <th>Shift</th>
                 <th>Waktu Mulai</th>
                 <th>Waktu Selesai</th>
                 <th>Durasi Operasi</th>
@@ -931,10 +929,6 @@
         <div class="field">
           <label for="pmLine">Line *</label>
           <select id="pmLine" required></select>
-        </div>
-        <div class="field">
-          <label for="pmShift">Shift</label>
-          <select id="pmShift"></select>
         </div>
         <div class="form-grid" style="grid-template-columns:1fr 1fr;">
           <div class="field">

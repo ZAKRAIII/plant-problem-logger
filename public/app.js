@@ -183,7 +183,7 @@ function applyRoleUI() {
     el.classList.toggle("hidden", !isAdminUser);
   });
   document.querySelectorAll(".dash-access").forEach((el) => {
-    el.classList.toggle("hidden", !(isAdminUser || isGuestUser));
+    el.classList.toggle("hidden", !state.currentUser);
   });
   document.querySelectorAll(".auth-only").forEach((el) => {
     el.classList.toggle("hidden", !isAuthUser);
@@ -707,8 +707,6 @@ function populateSelectOptions() {
     state.shifts.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   $("fShift").innerHTML = shiftOpts;
   $("eShift").innerHTML = shiftOpts;
-  if ($("prodShiftSelect")) $("prodShiftSelect").innerHTML = shiftOpts;
-  if ($("pmShift")) $("pmShift").innerHTML = shiftOpts;
 
   populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
 }
@@ -1593,7 +1591,7 @@ function isGuest() {
 }
 
 function canViewDashboard() {
-  return isAdmin() || isGuest();
+  return Boolean(state.currentUser);
 }
 
 function renderAll() {
@@ -2363,7 +2361,7 @@ function renderDashProdTable(prodRows) {
   const tbody = $("dashProdBody");
   if (!tbody) return;
   if (!prodRows || prodRows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Belum ada sesi waktu produksi pada rentang waktu ini.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px;">Belum ada sesi waktu produksi pada rentang waktu ini.</td></tr>`;
     return;
   }
   const canEditProd = state.currentUser && (isAdmin() || state.currentUser.role === "teknisi");
@@ -2386,7 +2384,6 @@ function renderDashProdTable(prodRows) {
         <tr>
           <td class="mono">${escapeHtml(s.tanggal)}</td>
           <td>Line ${escapeHtml(s.line)}</td>
-          <td>${escapeHtml(s.shift || "-")}</td>
           <td class="mono">${escapeHtml(s.waktu_mulai)}</td>
           <td class="mono">${selesaiHtml}</td>
           <td class="mono"><strong>${durHtml}</strong></td>
@@ -2457,7 +2454,6 @@ $("prodStartBtn")?.addEventListener("click", async () => {
   if (!state.currentUser || state.currentUser.role === "guest") return;
   const todayStr = getLocalDateStr();
   const line = $("prodLineSelect")?.value || "1";
-  const shift = $("prodShiftSelect")?.value || "";
   const nowTime = getLocalTimeStr();
   const actor = state.currentUser.full_name || state.currentUser.username || "";
   try {
@@ -2467,7 +2463,6 @@ $("prodStartBtn")?.addEventListener("click", async () => {
       body: JSON.stringify({
         tanggal: todayStr,
         line,
-        shift,
         waktu_mulai: nowTime,
         waktu_selesai: "",
         durasi_menit: null,
@@ -2521,7 +2516,6 @@ window.openProdSessionModal = function (id = null) {
     $("prodSessionId").value = s.id;
     $("pmTanggal").value = s.tanggal;
     $("pmLine").value = String(s.line);
-    $("pmShift").value = s.shift || "";
     $("pmMulai").value = s.waktu_mulai || "";
     $("pmSelesai").value = s.waktu_selesai || "";
     $("pmCatatan").value = s.catatan || "";
@@ -2530,7 +2524,6 @@ window.openProdSessionModal = function (id = null) {
     $("prodSessionId").value = "";
     $("pmTanggal").value = getLocalDateStr();
     $("pmLine").value = $("prodLineSelect")?.value || "1";
-    $("pmShift").value = $("prodShiftSelect")?.value || "";
     $("pmMulai").value = "08:00:00";
     $("pmSelesai").value = getLocalTimeStr();
     $("pmCatatan").value = "";
@@ -2552,7 +2545,6 @@ $("prodSessionForm")?.addEventListener("submit", async (e) => {
   const id = $("prodSessionId").value;
   const tanggal = $("pmTanggal").value;
   const line = $("pmLine").value;
-  const shift = $("pmShift").value;
   const waktu_mulai = $("pmMulai").value;
   const waktu_selesai = $("pmSelesai").value;
   const catatan = $("pmCatatan").value.trim();
@@ -2564,7 +2556,7 @@ $("prodSessionForm")?.addEventListener("submit", async (e) => {
       const rows = await supabaseRest(`production_sessions?id=eq.${id}`, {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ tanggal, line, shift, waktu_mulai, waktu_selesai, durasi_menit, catatan }),
+        body: JSON.stringify({ tanggal, line, waktu_mulai, waktu_selesai, durasi_menit, catatan }),
       });
       if (rows && rows[0]) {
         const idx = state.prodSessions.findIndex((x) => Number(x.id) === Number(id));
@@ -2575,7 +2567,7 @@ $("prodSessionForm")?.addEventListener("submit", async (e) => {
       const rows = await supabaseRest("production_sessions", {
         method: "POST",
         headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ tanggal, line, shift, waktu_mulai, waktu_selesai, durasi_menit, catatan, created_by: actor }),
+        body: JSON.stringify({ tanggal, line, waktu_mulai, waktu_selesai, durasi_menit, catatan, created_by: actor }),
       });
       if (rows && rows[0]) state.prodSessions.unshift(rows[0]);
       showToast("Sesi waktu produksi ditambahkan");
