@@ -437,6 +437,7 @@ body {
 /* Table */
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -1009,4 +1010,184 @@ body {
 /* Admin-only elements (hidden by default, shown by JS) */
 .admin-only {
   /* Controlled via JS toggle of .hidden */
+}
+
+/* ============================================================
+   MOBILE RESPONSIVE (Handphone <= 640px)
+   ============================================================ */
+@media (max-width: 640px) {
+  .topbar {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .topbar-left {
+    width: 100%;
+    gap: 10px;
+  }
+  .brand h1 {
+    font-size: 15px;
+  }
+  .tabs {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .tab-btn {
+    white-space: nowrap;
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+  .topbar-right {
+    width: 100%;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .user-pill {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  .container {
+    padding: 12px 10px 36px;
+  }
+  .card {
+    padding: 14px 12px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+  }
+  .card-header {
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  /* KPI jadi 2 kolom rapi di HP */
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .kpi-card {
+    padding: 10px 12px;
+  }
+  .kpi-value {
+    font-size: 19px;
+  }
+
+  /* Bale Counter */
+  .bale-card {
+    padding: 12px;
+  }
+  .bale-value {
+    font-size: 24px;
+  }
+  .bale-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .bale-custom-wrap {
+    flex: 1;
+    min-width: 150px;
+  }
+  .bale-input {
+    flex: 1;
+    min-width: 60px;
+    font-size: 16px;
+  }
+
+  /* Form & Filter 1 kolom di HP + cegah auto-zoom iOS (16px) */
+  .form-grid,
+  .dash-filters,
+  .media-edit-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .field-span-2,
+  .field-span-3 {
+    grid-column: span 1;
+  }
+  .field input,
+  .field select,
+  .field textarea,
+  .filters-bar input,
+  .filters-bar select,
+  .filters-inline input,
+  .filters-inline select {
+    font-size: 16px;
+    padding: 9px 10px;
+  }
+  .filters-bar {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  #filterSearch {
+    grid-column: 1 / -1;
+  }
+  .filters-inline {
+    width: 100%;
+  }
+  .filters-inline input,
+  .filters-inline select {
+    width: 100%;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
+  .form-actions .btn {
+    width: 100%;
+    padding: 10px 14px;
+  }
+
+  /* Presets dashboard */
+  .dash-presets {
+    gap: 6px;
+  }
+  .preset-btn {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+
+  /* Tabel lebih padat & tombol aksi wrap */
+  .data-table {
+    font-size: 12px;
+  }
+  .data-table th,
+  .data-table td {
+    padding: 8px 6px;
+  }
+  .actions-cell {
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 120px;
+  }
+
+  /* Modal nyaman di HP */
+  .modal-backdrop {
+    padding: 8px;
+  }
+  .modal-card {
+    max-height: 92vh;
+    border-radius: 12px;
+  }
+  .modal-header,
+  .modal-footer {
+    padding: 12px 14px;
+  }
+  .modal-body {
+    padding: 14px;
+  }
+  .resolve-box {
+    padding: 10px;
+  }
+  .resolve-quick-actions {
+    width: 100%;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .wa-actions-row .btn {
+    flex: 1;
+  }
 }
