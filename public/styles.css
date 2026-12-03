@@ -956,6 +956,51 @@ body {
   margin-top: 6px;
 }
 
+/* Bale RDF Daily Counter */
+.bale-card {
+  padding: 14px 20px;
+}
+.bale-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.bale-value-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bale-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+.bale-meta {
+  font-size: 12px;
+}
+.bale-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bale-custom-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bale-input {
+  width: 72px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 13px;
+}
+
 /* Logout button in topbar */
 #logoutBtn {
   margin-left: 4px;

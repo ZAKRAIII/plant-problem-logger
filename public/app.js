@@ -8,11 +8,123 @@ const state = {
   shifts: [],
   users: [],
   currentUser: null, // { id, username, full_name, role }
+  baleToday: { tanggal: "", total_bale: 0, updated_at: "", updated_by: "" },
+  baleHistory: [],
   formReportMedia: [],
   formResolveMedia: [],
   editReportMedia: [],
   editResolveMedia: [],
 };
+
+// ============================================================
+// STANDAR DESKRIPSI KENDALA PER KATEGORI (F10)
+// ============================================================
+const PROBLEM_DESCRIPTIONS_BY_CAT = {
+  elektrikal: [
+    "Motor trip / overload",
+    "Kabel putus / terkelupas",
+    "MCB / Kontaktor rusak",
+    "Inverter / VFD fault",
+    "Panel kontrol error",
+    "Power loss / mati listrik",
+  ],
+  mekanikal: [
+    "Belt konveyor slip / putus / miring",
+    "Bearing aus / macet / overheat",
+    "Gearbox / reducer bocor / rusak",
+    "Rantai / sprocket putus / lepas",
+    "Pisau shredder tumpul / patah",
+    "Baut / bracket kendor / patah",
+    "Seal / hidrolik bocor (Baler/Press)",
+    "Material nyangkut / jamming",
+  ],
+  material: [
+    "Material terlalu basah / kadar air tinggi",
+    "Material terlalu besar / oversize",
+    "Kontaminan keras (besi/batu/kawat)",
+    "Stok umpan / feeding kosong",
+    "Hopper / chute tersumbat (clogging)",
+  ],
+  instrument: [
+    "Sensor / proximity tidak terbaca",
+    "Limit switch rusak / bergeser",
+    "Load cell / timbangan error",
+    "Thermocouple / sensor suhu error",
+    "Pressure switch / transmitter error",
+    "Komunikasi PLC / HMI terputus",
+  ],
+  preparation: [
+    "Pemanasan / warm-up mesin",
+    "Pembersihan rutin / cleaning",
+    "Pengecekan pra-operasi",
+  ],
+  "Maint. Day": [
+    "Penggantian komponen terjadwal",
+    "Preventive maintenance / inspeksi rutin",
+    "Pembersihan rutin / cleaning",
+  ],
+  "Start Feeding": [
+    "Persiapan start feeding",
+    "Penyesuaian kecepatan umpan / conveyor",
+    "Pengecekan aliran material awal",
+  ],
+};
+
+function getDescriptionsForCategory(cat) {
+  if (!cat) return [];
+  if (PROBLEM_DESCRIPTIONS_BY_CAT[cat]) return PROBLEM_DESCRIPTIONS_BY_CAT[cat];
+  const lower = String(cat).toLowerCase();
+  const key = Object.keys(PROBLEM_DESCRIPTIONS_BY_CAT).find((k) => k.toLowerCase() === lower);
+  return key ? PROBLEM_DESCRIPTIONS_BY_CAT[key] : [];
+}
+
+function toggleManualDescription(selectEl, manualEl) {
+  const isManual = selectEl.value === "__manual__";
+  manualEl.classList.toggle("hidden", !isManual);
+  manualEl.required = isManual;
+  if (!isManual) manualEl.value = "";
+}
+
+function populateDescriptionSelect(catVal, selectEl, manualEl) {
+  const list = getDescriptionsForCategory(catVal);
+  selectEl.innerHTML =
+    `<option value="">-- Pilih Deskripsi Kendala --</option>` +
+    list.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("") +
+    `<option value="__manual__">Lainnya (isi manual)...</option>`;
+  toggleManualDescription(selectEl, manualEl);
+}
+
+function readDescriptionValue(selectEl, manualEl, noteEl) {
+  const base = selectEl.value === "__manual__" ? manualEl.value.trim() : selectEl.value;
+  const note = noteEl ? noteEl.value.trim() : "";
+  if (!base) return "";
+  return note ? `${base} (${note})` : base;
+}
+
+function setDescriptionFields(catVal, rawText, selectEl, manualEl, noteEl) {
+  populateDescriptionSelect(catVal, selectEl, manualEl);
+  const text = (rawText || "").trim();
+  if (noteEl) noteEl.value = "";
+  if (!text) return;
+
+  const list = getDescriptionsForCategory(catVal);
+  const exact = list.find((d) => d === text);
+  if (exact) {
+    selectEl.value = exact;
+    toggleManualDescription(selectEl, manualEl);
+    return;
+  }
+  const withNote = list.find((d) => text.startsWith(d + " (") && text.endsWith(")"));
+  if (withNote) {
+    selectEl.value = withNote;
+    if (noteEl) noteEl.value = text.slice(withNote.length + 2, -1);
+    toggleManualDescription(selectEl, manualEl);
+    return;
+  }
+  selectEl.value = "__manual__";
+  toggleManualDescription(selectEl, manualEl);
+  manualEl.value = text;
+}
 
 // ============================================================
 // AUTH — SHA-256, Login, Logout
@@ -67,6 +179,9 @@ function applyRoleUI() {
 
   document.querySelectorAll(".admin-only").forEach((el) => {
     el.classList.toggle("hidden", !isAdminUser);
+  });
+  document.querySelectorAll(".dash-access").forEach((el) => {
+    el.classList.toggle("hidden", !(isAdminUser || isGuestUser));
   });
   document.querySelectorAll(".auth-only").forEach((el) => {
     el.classList.toggle("hidden", !isAuthUser);
@@ -570,6 +685,8 @@ function populateSelectOptions() {
     state.shifts.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   $("fShift").innerHTML = shiftOpts;
   $("eShift").innerHTML = shiftOpts;
+
+  populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
 }
 
 function populateKodeByLine(lineVal, selectEl, equipmentInputEl, includeInactive = false) {
@@ -609,6 +726,19 @@ $("eLine").addEventListener("change", () => {
 $("eKode").addEventListener("change", () => {
   const opt = $("eKode").selectedOptions[0];
   $("eEquipment").value = opt && opt.dataset.name ? opt.dataset.name : "";
+});
+
+$("fKategori").addEventListener("change", () => {
+  populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
+});
+$("fDeskripsiSelect").addEventListener("change", () => {
+  toggleManualDescription($("fDeskripsiSelect"), $("fDeskripsiManual"));
+});
+$("eKategori").addEventListener("change", () => {
+  populateDescriptionSelect($("eKategori").value, $("eDeskripsiSelect"), $("eDeskripsiManual"));
+});
+$("eDeskripsiSelect").addEventListener("change", () => {
+  toggleManualDescription($("eDeskripsiSelect"), $("eDeskripsiManual"));
 });
 
 // --- Main Form Time & Media Helpers ---
@@ -662,7 +792,9 @@ function resetLogFormDefaults() {
   $("fJamMasuk").value = getLocalTimeStr();
   $("fTanggalSelesai").value = "";
   $("fJamSelesai").value = "";
-  $("fDeskripsi").value = "";
+  populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
+  $("fDeskripsiCatatan").value = "";
+  $("fMenghambatProduksi").checked = false;
   $("fPic").value = "";
   $("fKegiatanPerbaikan").value = "";
   state.formReportMedia = [];
@@ -703,7 +835,8 @@ $("logForm").addEventListener("submit", async (e) => {
     tanggal_problem_masuk: $("fTanggalMasuk").value,
     jam_problem_masuk: $("fJamMasuk").value,
     pelapor: state.currentUser ? (state.currentUser.full_name || state.currentUser.username) : "",
-    deskripsi_kendala: $("fDeskripsi").value.trim(),
+    deskripsi_kendala: readDescriptionValue($("fDeskripsiSelect"), $("fDeskripsiManual"), $("fDeskripsiCatatan")),
+    menghambat_produksi: $("fMenghambatProduksi").checked,
     pic_teknisi: $("fPic").value.trim(),
     deskripsi_kegiatan_perbaikan: $("fKegiatanPerbaikan").value.trim(),
     lampiran_report: state.formReportMedia,
@@ -721,7 +854,9 @@ $("logForm").addEventListener("submit", async (e) => {
     });
     state.logs.push(created);
     renderAll();
-    $("fDeskripsi").value = "";
+    populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
+    $("fDeskripsiCatatan").value = "";
+    $("fMenghambatProduksi").checked = false;
     $("fKegiatanPerbaikan").value = "";
     $("fTanggalSelesai").value = "";
     $("fJamSelesai").value = "";
@@ -741,7 +876,9 @@ function renderDashboard() {
   const total = state.logs.length;
   const openLogs = state.logs.filter((l) => !l.tanggal_problem_selesai || !l.jam_problem_selesai);
   const criticalOpen = openLogs.filter((l) => l.status === "critical").length;
-  const totalMinutes = state.logs.reduce((acc, l) => acc + (Number(l.durasi_menit) || 0), 0);
+  const totalMinutes = state.logs
+    .filter((l) => l.menghambat_produksi === true)
+    .reduce((acc, l) => acc + (Number(l.durasi_menit) || 0), 0);
 
   $("kpiTotal").textContent = total;
   $("kpiOpen").textContent = openLogs.length;
@@ -840,6 +977,9 @@ function renderLogsTable() {
     .map((l) => {
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
       const sevBadge = l.status === "critical" ? "badge-critical" : "badge-moderate";
+      const impactBadge = l.menghambat_produksi === true
+        ? `<div style="margin-top:4px;"><span class="badge badge-critical" style="font-size:10px;">Hambat Produksi</span></div>`
+        : `<div style="margin-top:4px;"><span class="badge badge-inactive" style="font-size:10px;">Lokal Alat</span></div>`;
       const progBadge = isResolved
         ? `<span class="badge badge-resolved">Resolved</span>`
         : `<span class="badge badge-open">Open</span>`;
@@ -867,7 +1007,7 @@ function renderLogsTable() {
           <td>${escapeHtml(l.deskripsi_kendala)}</td>
           <td>${kegiatan ? escapeHtml(kegiatan) : `<span class="muted">-</span>`}</td>
           <td><div class="doc-badges">${docBtns.length ? docBtns.join("") : `<span class="muted">-</span>`}</div></td>
-          <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span></td>
+          <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span>${impactBadge}</td>
           <td>${progBadge}</td>
           <td class="mono">${isResolved ? `${escapeHtml(l.tanggal_problem_selesai)}<br>${escapeHtml(l.jam_problem_selesai)}` : `<span class="muted">Belum selesai</span>`}</td>
           <td class="mono">${formatDuration(l.durasi_menit)}</td>
@@ -949,7 +1089,8 @@ window.openEditLogModal = function (id, quickResolve = false) {
   $("eKategori").value = log.kategori;
   $("eStatus").value = log.status;
   $("eShift").value = log.shift || "";
-  $("eDeskripsi").value = log.deskripsi_kendala || "";
+  setDescriptionFields(log.kategori, log.deskripsi_kendala || "", $("eDeskripsiSelect"), $("eDeskripsiManual"), $("eDeskripsiCatatan"));
+  $("eMenghambatProduksi").checked = Boolean(log.menghambat_produksi);
   $("ePic").value = log.pic_teknisi || "";
   $("eKegiatanPerbaikan").value = log.deskripsi_kegiatan_perbaikan || log.tindakan || "";
   $("eTanggalMasuk").value = log.tanggal_problem_masuk || "";
@@ -1004,7 +1145,8 @@ $("editLogForm").addEventListener("submit", async (e) => {
     kategori: $("eKategori").value,
     status: $("eStatus").value,
     shift: $("eShift").value,
-    deskripsi_kendala: $("eDeskripsi").value.trim(),
+    deskripsi_kendala: readDescriptionValue($("eDeskripsiSelect"), $("eDeskripsiManual"), $("eDeskripsiCatatan")),
+    menghambat_produksi: $("eMenghambatProduksi").checked,
     pic_teknisi: $("ePic").value.trim(),
     deskripsi_kegiatan_perbaikan: $("eKegiatanPerbaikan").value.trim(),
     lampiran_report: state.editReportMedia,
@@ -1381,14 +1523,20 @@ function isAdmin() {
   return state.currentUser && state.currentUser.role === "admin";
 }
 
+function isGuest() {
+  return state.currentUser && state.currentUser.role === "guest";
+}
+
+function canViewDashboard() {
+  return isAdmin() || isGuest();
+}
+
 function renderAll() {
   renderDashboard();
   renderLogsTable();
   renderEquipTable();
-  if (isAdmin()) {
-    renderUserTable();
-    renderAdminDashboard();
-  }
+  if (isAdmin()) renderUserTable();
+  if (canViewDashboard()) renderAdminDashboard();
 }
 
 // ============================================================
@@ -1451,6 +1599,8 @@ function getDashFilteredLogs() {
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
   const prog = $("dashFilterProgress")?.value || "all";
+  const minDur = $("dashFilterMinDuration")?.value || "all";
+  const impact = $("dashFilterImpact")?.value || "all";
 
   return state.logs
     .filter((l) => {
@@ -1460,17 +1610,25 @@ function getDashFilteredLogs() {
       if (line !== "all" && String(l.line) !== line) return false;
       if (prog === "open" && isResolved) return false;
       if (prog === "resolved" && !isResolved) return false;
+      if (impact === "prod" && l.menghambat_produksi !== true) return false;
+      if (impact === "local" && l.menghambat_produksi === true) return false;
+      if (minDur === "gte15") {
+        const { minutes } = getEffectiveDurationMinutes(l);
+        if (minutes < 15) return false;
+      }
       return true;
     })
     .sort((a, b) => Number(b.id) - Number(a.id));
 }
 
 function renderAdminDashboard() {
-  if (!isAdmin() || !$("dashReportTableBody")) return;
+  if (!canViewDashboard() || !$("dashReportTableBody")) return;
   const rows = getDashFilteredLogs();
+  const impactFilter = $("dashFilterImpact")?.value || "all";
 
   let openCount = 0;
   let totalMinutes = 0;
+  let prodMinutes = 0;
   const equipMap = new Map();
 
   rows.forEach((l) => {
@@ -1478,6 +1636,7 @@ function renderAdminDashboard() {
     if (!isResolved) openCount++;
     const { minutes } = getEffectiveDurationMinutes(l);
     totalMinutes += minutes;
+    if (l.menghambat_produksi === true) prodMinutes += minutes;
 
     const eqKey = `${l.line}__${l.kode}__${l.nama_equipment}`;
     if (!equipMap.has(eqKey)) {
@@ -1494,12 +1653,18 @@ function renderAdminDashboard() {
     eqItem.minutes += minutes;
   });
 
-  const avgMinutes = rows.length > 0 ? Math.round(totalMinutes / rows.length) : 0;
+  const shownTotalMinutes = impactFilter === "all" ? prodMinutes : totalMinutes;
+  const avgMinutes = rows.length > 0 ? Math.round(shownTotalMinutes / rows.length) : 0;
+  const baleRows = getFilteredBaleHistory();
+  const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
   $("dashKpiTotal").textContent = rows.length;
   $("dashKpiOpen").textContent = openCount;
-  $("dashKpiDowntime").textContent = formatDuration(totalMinutes);
+  $("dashKpiDowntime").textContent = formatDuration(shownTotalMinutes);
   $("dashKpiAvg").textContent = formatDuration(avgMinutes);
+  if ($("dashKpiBale")) $("dashKpiBale").textContent = `${totalBale} Bale`;
   $("dashReportCount").textContent = `${rows.length} data`;
+
+  renderDashBaleTable(baleRows);
 
   if (rows.length === 0) {
     $("dashReportTableBody").innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Tidak ada problem pada rentang waktu ini.</td></tr>`;
@@ -1512,6 +1677,9 @@ function renderAdminDashboard() {
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
       const { minutes, isLive } = getEffectiveDurationMinutes(l);
       const sevBadge = l.status === "critical" ? "badge-critical" : "badge-moderate";
+      const impactBadge = l.menghambat_produksi === true
+        ? `<div style="margin-top:4px;"><span class="badge badge-critical" style="font-size:10px;">Hambat Produksi</span></div>`
+        : `<div style="margin-top:4px;"><span class="badge badge-inactive" style="font-size:10px;">Lokal Alat</span></div>`;
       const progBadge = isResolved
         ? `<span class="badge badge-resolved">Resolved</span>`
         : `<span class="badge badge-open">Open</span>`;
@@ -1533,7 +1701,7 @@ function renderAdminDashboard() {
           </td>
           <td><span class="badge badge-cat">${escapeHtml(l.kategori)}</span></td>
           <td>${escapeHtml(l.deskripsi_kendala)}</td>
-          <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span></td>
+          <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span>${impactBadge}</td>
           <td>${progBadge}</td>
           <td class="mono">${durText}</td>
         </tr>
@@ -1558,6 +1726,40 @@ function renderAdminDashboard() {
     .join("");
 }
 
+function getFilteredBaleHistory() {
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  return (state.baleHistory || []).filter((b) => {
+    if (dFrom && b.tanggal < dFrom) return false;
+    if (dTo && b.tanggal > dTo) return false;
+    return true;
+  });
+}
+
+function renderDashBaleTable(baleRows) {
+  const tbody = $("dashBaleBody");
+  if (!tbody) return;
+  if (!baleRows || baleRows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">Belum ada catatan produksi Bale RDF pada rentang waktu ini.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = baleRows
+    .map((b) => {
+      const updTime = b.updated_at
+        ? new Date(b.updated_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })
+        : "-";
+      return `
+        <tr>
+          <td class="mono">${escapeHtml(b.tanggal)}</td>
+          <td class="mono"><strong>${Number(b.total_bale) || 0} Bale</strong></td>
+          <td class="mono">${escapeHtml(updTime)}</td>
+          <td>${escapeHtml(b.updated_by || "-")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
 document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     applyDashPreset(btn.dataset.preset);
@@ -1575,7 +1777,7 @@ document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
   });
 });
 
-["dashFilterLine", "dashFilterProgress"].forEach((id) => {
+["dashFilterLine", "dashFilterProgress", "dashFilterMinDuration", "dashFilterImpact"].forEach((id) => {
   $(id)?.addEventListener("change", renderAdminDashboard);
 });
 
@@ -1594,11 +1796,15 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
     return `${idx + 1}. [Line ${l.line}] *${l.kode}* (${l.nama_equipment})\n   • Problem: ${l.deskripsi_kendala}\n   • Waktu: ${mulai} s/d ${berakhir}\n   • Durasi: ${formatDuration(minutes)}${isLive ? " (berjalan)" : ""} [${statusTag}]`;
   });
 
+  const baleRows = getFilteredBaleHistory();
+  const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
+
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
     periodText,
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
+    `Total Produksi Bale RDF: *${totalBale} Bale*`,
     `--------------------------------`,
     rows.length > 0 ? itemLines.join("\n") : "_Tidak ada kendala tercatat._",
   ].join("\n");
@@ -1908,6 +2114,106 @@ $("tutorialModal")?.addEventListener("click", (e) => {
   if (e.target === $("tutorialModal")) finishTutorial(true);
 });
 
+// ============================================================
+// COUNTER BALE RDF HARIAN (F11 — counter up & reset per 00:00)
+// ============================================================
+function renderBaleCounter() {
+  const todayStr = getLocalDateStr();
+  if (state.baleToday.tanggal !== todayStr) {
+    state.baleToday = { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
+  }
+  if ($("baleTodayDate")) $("baleTodayDate").textContent = state.baleToday.tanggal;
+  if ($("baleTodayCount")) $("baleTodayCount").textContent = state.baleToday.total_bale ?? 0;
+  if ($("baleLastUpdated")) {
+    if (state.baleToday.updated_at) {
+      const timePart = new Date(state.baleToday.updated_at).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const byPart = state.baleToday.updated_by ? ` oleh ${state.baleToday.updated_by}` : "";
+      $("baleLastUpdated").textContent = `Update terakhir ${timePart}${byPart}`;
+    } else {
+      $("baleLastUpdated").textContent = "Belum ada update hari ini";
+    }
+  }
+}
+
+async function loadBaleCounter() {
+  const todayStr = getLocalDateStr();
+  if (!isSupabaseMode()) {
+    state.baleToday = { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
+    state.baleHistory = [];
+    renderBaleCounter();
+    return;
+  }
+  try {
+    const rows = await supabaseRest(`bale_daily_counters?select=*&order=tanggal.desc`);
+    state.baleHistory = rows || [];
+    const todayRow = state.baleHistory.find((r) => r.tanggal === todayStr);
+    state.baleToday = todayRow || { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
+  } catch (err) {
+    console.warn("Bale counter load:", err.message);
+    state.baleHistory = [];
+    state.baleToday = { tanggal: todayStr, total_bale: 0, updated_at: "", updated_by: "" };
+  }
+  renderBaleCounter();
+}
+
+async function incrementBaleCounter(delta) {
+  if (!state.currentUser || state.currentUser.role === "guest") {
+    showToast("Mode Guest tidak dapat mengubah counter bale.");
+    return;
+  }
+  const addVal = parseInt(delta, 10);
+  if (!Number.isFinite(addVal) || addVal <= 0) {
+    showToast("Jumlah penambahan bale harus minimal 1.");
+    return;
+  }
+  const todayStr = getLocalDateStr();
+  const actor = state.currentUser.full_name || state.currentUser.username || "";
+  try {
+    // Ambil nilai terbaru hari ini dari server agar tidak menimpa update teknisi lain
+    const existing = await supabaseRest(`bale_daily_counters?tanggal=eq.${todayStr}&select=*`);
+    const currentTotal = existing && existing.length > 0 ? Number(existing[0].total_bale) || 0 : 0;
+    const newTotal = currentTotal + addVal;
+
+    const rows = await supabaseRest("bale_daily_counters", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify({
+        tanggal: todayStr,
+        total_bale: newTotal,
+        updated_at: new Date().toISOString(),
+        updated_by: actor,
+      }),
+    });
+    state.baleToday = rows && rows[0] ? rows[0] : {
+      tanggal: todayStr,
+      total_bale: newTotal,
+      updated_at: new Date().toISOString(),
+      updated_by: actor,
+    };
+    const hIdx = state.baleHistory.findIndex((r) => r.tanggal === todayStr);
+    if (hIdx !== -1) state.baleHistory[hIdx] = state.baleToday;
+    else state.baleHistory.unshift(state.baleToday);
+    renderBaleCounter();
+    if (canViewDashboard()) renderAdminDashboard();
+    showToast(`+${addVal} Bale ditambahkan (Total hari ini: ${state.baleToday.total_bale})`);
+  } catch (err) {
+    showToast("Gagal update Bale: " + err.message);
+  }
+}
+
+document.querySelectorAll(".bale-quick-btn").forEach((btn) => {
+  btn.addEventListener("click", () => incrementBaleCounter(btn.dataset.baleAdd));
+});
+
+$("baleAddBtn")?.addEventListener("click", async () => {
+  const val = $("baleAddInput")?.value;
+  await incrementBaleCounter(val);
+  if ($("baleAddInput")) $("baleAddInput").value = "";
+});
+
 async function loadAppData() {
   try {
     const data = await api("/api/bootstrap");
@@ -1931,7 +2237,8 @@ async function loadAppData() {
   } finally {
     populateSelectOptions();
     resetLogFormDefaults();
-    if (isAdmin()) applyDashPreset("today");
+    if (canViewDashboard()) applyDashPreset("today");
+    await loadBaleCounter();
     renderAll();
     maybeShowTutorial();
   }

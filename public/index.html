@@ -45,7 +45,7 @@
       </div>
       <nav class="tabs" role="tablist">
         <button class="tab-btn active" data-tab="logsTab">Log Problem</button>
-        <button class="tab-btn admin-only hidden" data-tab="dashboardTab">Dashboard</button>
+        <button class="tab-btn dash-access hidden" data-tab="dashboardTab">Dashboard</button>
         <button class="tab-btn admin-only hidden" data-tab="equipTab">Master Equipment</button>
         <button class="tab-btn admin-only hidden" data-tab="userTab">Manajemen User</button>
       </nav>
@@ -80,8 +80,31 @@
           <strong class="kpi-value" id="kpiCriticalOpen">0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Total Downtime Tercatat</span>
+          <span class="kpi-label">Total Downtime Produksi</span>
           <strong class="kpi-value" id="kpiDowntime">0 mnt</strong>
+        </div>
+      </div>
+
+      <!-- Counter Bale RDF Harian -->
+      <div class="card bale-card">
+        <div class="bale-row">
+          <div class="bale-info">
+            <span class="kpi-label">Produksi Bale RDF Hari Ini (<span id="baleTodayDate">-</span>)</span>
+            <div class="bale-value-wrap">
+              <strong class="bale-value" id="baleTodayCount">0</strong>
+              <span class="muted">Bale</span>
+              <span class="muted bale-meta" id="baleLastUpdated">Belum ada update hari ini</span>
+            </div>
+          </div>
+          <div class="bale-controls auth-only hidden">
+            <button type="button" class="btn btn-secondary btn-sm bale-quick-btn" data-bale-add="1">+1</button>
+            <button type="button" class="btn btn-secondary btn-sm bale-quick-btn" data-bale-add="5">+5</button>
+            <button type="button" class="btn btn-secondary btn-sm bale-quick-btn" data-bale-add="10">+10</button>
+            <div class="bale-custom-wrap">
+              <input type="number" id="baleAddInput" min="1" step="1" placeholder="+ N" class="bale-input" />
+              <button type="button" id="baleAddBtn" class="btn btn-primary btn-sm">Tambah Bale</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -148,8 +171,17 @@
           </div>
 
           <div class="field field-span-2">
-            <label for="fDeskripsi">Deskripsi Kendala *</label>
-            <input type="text" id="fDeskripsi" placeholder="Contoh: kabel putus, sensor error, konveyor slip..." required />
+            <label for="fDeskripsiSelect">Deskripsi Kendala *</label>
+            <select id="fDeskripsiSelect" required></select>
+            <input type="text" id="fDeskripsiManual" class="hidden" placeholder="Ketik deskripsi kendala..." style="margin-top:6px;" />
+            <input type="text" id="fDeskripsiCatatan" placeholder="Catatan tambahan (opsional, misal: sisi kiri / area X)" style="margin-top:6px;" />
+          </div>
+
+          <div class="field checkbox-field" style="align-self:center;">
+            <label>
+              <input type="checkbox" id="fMenghambatProduksi" />
+              Menghambat Produksi (hitung ke Total Downtime)
+            </label>
           </div>
 
           <div class="field">
@@ -262,8 +294,8 @@
       </div>
     </section>
 
-    <!-- TAB: DASHBOARD REPORT (admin only) -->
-    <section id="dashboardTab" class="tab-panel admin-only hidden">
+    <!-- TAB: DASHBOARD REPORT (admin & guest) -->
+    <section id="dashboardTab" class="tab-panel dash-access hidden">
       <div class="card">
         <div class="card-header">
           <div>
@@ -307,6 +339,21 @@
               <option value="resolved">Resolved (Selesai)</option>
             </select>
           </div>
+          <div class="field">
+            <label for="dashFilterMinDuration">Filter Durasi</label>
+            <select id="dashFilterMinDuration">
+              <option value="all">Semua Durasi</option>
+              <option value="gte15">Sembunyikan &lt; 15 Menit (≥ 15 mnt)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="dashFilterImpact">Dampak Produksi</label>
+            <select id="dashFilterImpact">
+              <option value="all">Semua Dampak</option>
+              <option value="prod">Menghambat Produksi</option>
+              <option value="local">Downtime Lokal Alat</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -327,6 +374,10 @@
         <div class="kpi-card">
           <span class="kpi-label">Rata-rata Durasi</span>
           <strong class="kpi-value" id="dashKpiAvg">0 mnt</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Total Bale RDF</span>
+          <strong class="kpi-value" id="dashKpiBale">0 Bale</strong>
         </div>
       </div>
 
@@ -375,6 +426,27 @@
               </tr>
             </thead>
             <tbody id="dashTopEquipBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Rekap Produksi Bale RDF Harian -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Rekap Produksi Bale RDF</h3>
+          <span class="muted">Sesuai filter rentang tanggal</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Total Bale</th>
+                <th>Update Terakhir</th>
+                <th>Diupdate Oleh</th>
+              </tr>
+            </thead>
+            <tbody id="dashBaleBody"></tbody>
           </table>
         </div>
       </div>
@@ -564,8 +636,17 @@
           </div>
 
           <div class="field field-span-3">
-            <label for="eDeskripsi">Deskripsi Kendala *</label>
-            <input type="text" id="eDeskripsi" required />
+            <label for="eDeskripsiSelect">Deskripsi Kendala *</label>
+            <select id="eDeskripsiSelect" required></select>
+            <input type="text" id="eDeskripsiManual" class="hidden" placeholder="Ketik deskripsi kendala..." style="margin-top:6px;" />
+            <input type="text" id="eDeskripsiCatatan" placeholder="Catatan tambahan (opsional)" style="margin-top:6px;" />
+          </div>
+
+          <div class="field field-span-3 checkbox-field">
+            <label>
+              <input type="checkbox" id="eMenghambatProduksi" />
+              Menghambat Produksi (hitung ke Total Downtime Plant)
+            </label>
           </div>
 
           <div class="field">
