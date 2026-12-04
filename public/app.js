@@ -1941,10 +1941,24 @@ function getFilteredBaleHistory() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
+  const shift = $("dashFilterShift")?.value || "all";
+  const inferShiftFromIso = (isoStr) => {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return "";
+    const hh = d.getHours();
+    if (hh >= 8 && hh < 16) return "Shift 1";
+    if (hh >= 16 && hh < 24) return "Shift 2";
+    return "Shift 3";
+  };
   return (state.baleHistory || []).filter((b) => {
     if (dFrom && b.tanggal < dFrom) return false;
     if (dTo && b.tanggal > dTo) return false;
     if (line !== "all" && String(b.line || "1") !== line) return false;
+    if (shift !== "all") {
+      const bShift = String(b.shift || "").trim() || inferShiftFromIso(b.updated_at);
+      if (bShift !== shift) return false;
+    }
     return true;
   });
 }
@@ -2017,9 +2031,22 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const prodNetMin = Math.max(0, prodGrossMin - totalMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
 
+  const activeFilters = [];
+  const fLine = $("dashFilterLine")?.value || "all";
+  const fShift = $("dashFilterShift")?.value || "all";
+  const fProg = $("dashFilterProgress")?.value || "all";
+  const fMinDur = Number($("dashFilterMinDuration")?.value || 0);
+  const fImpact = $("dashFilterImpact")?.value || "all";
+  if (fLine !== "all") activeFilters.push(`Line ${fLine}`);
+  if (fShift !== "all") activeFilters.push(fShift);
+  if (fProg !== "all") activeFilters.push(`Status: ${fProg === "open" ? "Open" : "Resolved"}`);
+  if (fMinDur > 0) activeFilters.push(`Durasi >= ${fMinDur} mnt`);
+  if (fImpact !== "all") activeFilters.push(fImpact === "prod" ? "Hambat Produksi" : "Lokal Alat");
+
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
     periodText,
+    activeFilters.length > 0 ? `Filter: ${activeFilters.join(" | ")}` : null,
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
     `Total Produksi Bale RDF: *${totalBale} Bale*`,
@@ -2471,10 +2498,22 @@ function getFilteredProdSessions() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
+  const shift = $("dashFilterShift")?.value || "all";
+  const inferShift = (timeStr) => {
+    const hh = parseInt(String(timeStr || "").split(":")[0], 10);
+    if (Number.isNaN(hh)) return "";
+    if (hh >= 8 && hh < 16) return "Shift 1";
+    if (hh >= 16 && hh < 24) return "Shift 2";
+    return "Shift 3";
+  };
   return (state.prodSessions || []).filter((s) => {
     if (dFrom && s.tanggal < dFrom) return false;
     if (dTo && s.tanggal > dTo) return false;
     if (line !== "all" && String(s.line) !== line) return false;
+    if (shift !== "all") {
+      const sShift = String(s.shift || "").trim() || inferShift(s.waktu_mulai);
+      if (sShift !== shift) return false;
+    }
     return true;
   });
 }
@@ -2719,6 +2758,59 @@ window.deleteProdSession = async function (id) {
   }
 };
 
+// ============================================================
+// SCADA OUTPUT BALL (GET /api/scada)
+// ============================================================
+async function loadScadaOutputBall(forceRefresh = false) {
+  const valEl = $("scadaOutputBall");
+  const timeEl = $("scadaUpdatedAt");
+  const btnEl = $("scadaRefreshBtn");
+  if (!valEl || !timeEl) return;
+
+  const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  const endpoint = `${base}/api/scada${forceRefresh ? "?refresh=1" : ""}`;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Memuat...";
+  }
+  try {
+    const res = await fetch(endpoint);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.data) {
+      throw new Error(json.error || `HTTP ${res.status}`);
+    }
+    valEl.textContent = json.data.outputBall ?? "-";
+    if ($("scadaPerLineList") && json.data.lines) {
+      const { line1, line2, line3 } = json.data.lines;
+      $("scadaPerLineList").innerHTML = [
+        `<span class="bale-line-pill">Line 1: <strong>${line1 ?? "-"}</strong></span>`,
+        `<span class="bale-line-pill">Line 2: <strong>${line2 ?? "-"}</strong></span>`,
+        `<span class="bale-line-pill">Line 3: <strong>${line3 ?? "-"}</strong></span>`,
+      ].join("");
+    }
+    const upd = json.data.updatedAt
+      ? new Date(json.data.updatedAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" })
+      : "-";
+    timeEl.textContent = `Update terakhir: ${upd}`;
+  } catch (err) {
+    timeEl.textContent = `SCADA tidak terhubung (${err.message})`;
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = "Refresh SCADA";
+    }
+  }
+}
+
+$("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
+
+setInterval(() => {
+  if (state.currentUser) {
+    loadScadaOutputBall(false);
+  }
+}, 60 * 1000);
+
 async function loadAppData() {
   try {
     const data = await api("/api/bootstrap");
@@ -2744,6 +2836,7 @@ async function loadAppData() {
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
     await Promise.all([loadBaleCounter(), loadProdSessions()]);
+    loadScadaOutputBall(false);
     renderAll();
     maybeShowTutorial();
   }

@@ -1,0 +1,12 @@
+{
+  "name": "plant-problem-logger",
+  "version": "1.0.0",
+  "description": "Plant Problem Logger with SCADA Output Ball Playwright scraper",
+  "main": "scada-server.js",
+  "scripts": {
+    "start:scada": "node scada-server.js"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}
