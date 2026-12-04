@@ -1020,8 +1020,125 @@ function renderLogsTable() {
     return;
   }
 
-  $("logsTableBody").innerHTML = rows
-    .map((l) => {
+  const lineFilter = $("filterLine")?.value || "all";
+  const dFrom = $("filterDateFrom")?.value || "";
+  const dTo = $("filterDateTo")?.value || "";
+  const toTs = (d, t) => `${d || "0000-00-00"} ${(t || "00:00:00").padEnd(8, ":00").slice(0, 8)}`;
+
+  const oldestRow = rows[rows.length - 1];
+  const minTs = toTs(oldestRow.tanggal_problem_masuk, oldestRow.jam_problem_masuk);
+  const newestRow = rows[0];
+  const maxTs = state.logsPage === 1 ? "9999-99-99 99:99:99" : toTs(newestRow.tanggal_problem_masuk, newestRow.jam_problem_masuk);
+
+  const prodEvents = [];
+  (state.prodSessions || []).forEach((s) => {
+    if (lineFilter !== "all" && String(s.line) !== String(lineFilter)) return;
+    if (dFrom && s.tanggal < dFrom) return;
+    if (dTo && s.tanggal > dTo) return;
+    if (s.waktu_mulai) {
+      const ts = toTs(s.tanggal, s.waktu_mulai);
+      if (ts >= minTs && ts <= maxTs) {
+        prodEvents.push({ type: "prod_start", ts, session: s });
+      }
+    }
+    if (s.waktu_selesai) {
+      const ts = toTs(s.tanggal, s.waktu_selesai);
+      if (ts >= minTs && ts <= maxTs) {
+        prodEvents.push({ type: "prod_stop", ts, session: s });
+      }
+    }
+  });
+
+  const timeline = [
+    ...rows.map((l) => ({ type: "log", ts: toTs(l.tanggal_problem_masuk, l.jam_problem_masuk), log: l })),
+    ...prodEvents,
+  ].sort((a, b) => b.ts.localeCompare(a.ts));
+
+  let lastShift = null;
+  $("logsTableBody").innerHTML = timeline
+    .map((item) => {
+      if (item.type === "prod_start") {
+        const s = item.session;
+        return `
+          <tr class="log-event-row log-event-start">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>▶ <strong>WAKTU MULAI PRODUKSI</strong> — Line ${escapeHtml(s.line)}${s.shift ? ` (${escapeHtml(s.shift)})` : ""}</span>
+                <span class="mono">${escapeHtml(s.tanggal)} ${escapeHtml(s.waktu_mulai)}${s.created_by ? ` • ${escapeHtml(s.created_by)}` : ""}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+      if (item.type === "prod_stop") {
+        const s = item.session;
+        return `
+          <tr class="log-event-row log-event-stop">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>⏹ <strong>STOP PRODUKSI</strong> — Line ${escapeHtml(s.line)}${s.shift ? ` (${escapeHtml(s.shift)})` : ""}${s.durasi_menit != null ? ` • Durasi: ${formatDuration(s.durasi_menit)}` : ""}</span>
+                <span class="mono">${escapeHtml(s.tanggal)} ${escapeHtml(s.waktu_selesai)}${s.catatan ? ` • ${escapeHtml(s.catatan)}` : ""}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+
+      const l = item.log;
+      const kegiatan = l.deskripsi_kegiatan_perbaikan || l.tindakan || "";
+      const inferShift = (timeStr) => {
+        const hh = parseInt(String(timeStr || "").split(":")[0], 10);
+        if (Number.isNaN(hh)) return "";
+        if (hh >= 8 && hh < 16) return "Shift 1";
+        if (hh >= 16 && hh < 24) return "Shift 2";
+        return "Shift 3";
+      };
+
+      let shiftBlockHtml = "";
+      const curShift = String(l.shift || "").trim() || inferShift(l.jam_problem_masuk);
+      if (curShift && curShift !== lastShift) {
+        const shiftLabel = lastShift === null
+          ? `🔄 <strong>SHIFT: ${escapeHtml(curShift)}</strong>`
+          : `🔄 <strong>PERGANTIAN SHIFT</strong> — ${escapeHtml(curShift)}`;
+        shiftBlockHtml = `
+          <tr class="log-event-row log-event-shift">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>${shiftLabel}</span>
+                <span class="mono">${escapeHtml(l.tanggal_problem_masuk)}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+      if (curShift) lastShift = curShift;
+
+      const textCombined = `${l.kategori || ""} ${l.deskripsi_kendala || ""} ${kegiatan}`.toLowerCase();
+      let logEventBlockHtml = "";
+      if (String(l.kategori || "").toLowerCase() === "start feeding" || textCombined.includes("start feeding")) {
+        logEventBlockHtml += `
+          <tr class="log-event-row log-event-start">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>▶ <strong>WAKTU MULAI PRODUKSI</strong> — Line ${escapeHtml(l.line)}${curShift ? ` (${escapeHtml(curShift)})` : ""}</span>
+                <span class="mono">${escapeHtml(l.tanggal_problem_masuk)} ${escapeHtml(l.jam_problem_masuk)}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      } else if (textCombined.includes("stop feeding") || textCombined.includes("stop produksi")) {
+        logEventBlockHtml += `
+          <tr class="log-event-row log-event-stop">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>⏹ <strong>STOP PRODUKSI</strong> — Line ${escapeHtml(l.line)}${curShift ? ` (${escapeHtml(curShift)})` : ""}</span>
+                <span class="mono">${escapeHtml(l.tanggal_problem_masuk)} ${escapeHtml(l.jam_problem_masuk)}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
       const sevBadge = l.status === "critical" ? "badge-critical" : "badge-moderate";
       const impactBadge = l.menghambat_produksi === true
@@ -1030,7 +1147,6 @@ function renderLogsTable() {
       const progBadge = isResolved
         ? `<span class="badge badge-resolved">Resolved</span>`
         : `<span class="badge badge-open">Open</span>`;
-      const kegiatan = l.deskripsi_kegiatan_perbaikan || l.tindakan || "";
       const repFiles = asArray(l.lampiran_report);
       const resFiles = asArray(l.lampiran_resolve);
       const docBtns = [];
@@ -1041,7 +1157,7 @@ function renderLogsTable() {
         docBtns.push(`<button type="button" class="doc-btn" onclick="openLogMedia(${l.id}, 'resolve')">✅ Resolve (${resFiles.length})</button>`);
       }
 
-      return `
+      return `${shiftBlockHtml}${logEventBlockHtml}
         <tr>
           <td class="mono">#${l.id}</td>
           <td class="mono">${escapeHtml(l.tanggal_problem_masuk)}<br>${escapeHtml(l.jam_problem_masuk)}</td>
@@ -2452,6 +2568,7 @@ async function loadProdSessions() {
     state.prodSessions = [];
   }
   renderProdWidget();
+  renderLogsTable();
 }
 
 $("prodLineSelect")?.addEventListener("change", renderProdWidget);
@@ -2478,6 +2595,7 @@ $("prodStartBtn")?.addEventListener("click", async () => {
     });
     if (rows && rows[0]) state.prodSessions.unshift(rows[0]);
     renderProdWidget();
+    renderLogsTable();
     if (canViewDashboard()) renderAdminDashboard();
     showToast(`Produksi Line ${line} dimulai (${nowTime})`);
   } catch (err) {
@@ -2506,6 +2624,7 @@ $("prodStopBtn")?.addEventListener("click", async () => {
       if (idx !== -1) state.prodSessions[idx] = rows[0];
     }
     renderProdWidget();
+    renderLogsTable();
     if (canViewDashboard()) renderAdminDashboard();
     showToast(`Produksi Line ${line} dihentikan (${formatDuration(dur)})`);
   } catch (err) {
