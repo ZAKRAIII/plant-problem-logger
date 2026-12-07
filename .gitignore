@@ -6,3 +6,7 @@ data/uploads/*
 .DS_Store
 Thumbs.db
 *.log
+
+# Environment & Dependencies
+.env
+node_modules/

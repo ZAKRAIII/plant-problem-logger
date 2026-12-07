@@ -152,7 +152,7 @@ function loadSession() {
   try {
     const raw = localStorage.getItem("plant_logger_session");
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch { }
   return null;
 }
 
@@ -1721,8 +1721,99 @@ function renderAll() {
   renderLogsTable();
   renderEquipTable();
   if (isAdmin()) renderUserTable();
+  if (isAdmin()) renderDevTab();
   if (canViewDashboard()) renderAdminDashboard();
 }
+
+// ============================================================
+// DEV TAB (ADMIN ONLY - ALL DATA & FILTERS)
+// ============================================================
+function getDevFilteredRows() {
+  const ds = $("devDataset")?.value || "logs";
+  const q = ($("devFilterSearch")?.value || "").trim().toLowerCase();
+  const line = $("devFilterLine")?.value || "all";
+  const shift = $("devFilterShift")?.value || "all";
+  const dFrom = $("devFilterDateFrom")?.value || "";
+  const dTo = $("devFilterDateTo")?.value || "";
+
+  const raw = Array.isArray(state[ds]) ? state[ds] : [];
+  return raw.filter((row) => {
+    if (line !== "all" && row.line !== undefined && String(row.line) !== line) return false;
+    if (shift !== "all") {
+      const rShift = String(row.shift || "").trim();
+      if (rShift && rShift !== shift) return false;
+    }
+    const rowDate = row.tanggal_problem_masuk || row.tanggal || "";
+    if (dFrom && rowDate && rowDate < dFrom) return false;
+    if (dTo && rowDate && rowDate > dTo) return false;
+    if (q) {
+      const hay = JSON.stringify(row).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderDevTab() {
+  if (!isAdmin()) return;
+  const lineSel = $("devFilterLine");
+  if (lineSel && lineSel.options.length <= 1) {
+    const lines = [...new Set((state.equipments || []).map((e) => String(e.line)).filter(Boolean))].sort();
+    lineSel.innerHTML = `<option value="all">Semua Line</option>` +
+      lines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
+  }
+
+  const rows = getDevFilteredRows();
+  const ds = $("devDataset")?.value || "logs";
+  const total = (state[ds] || []).length;
+  if ($("devCountInfo")) {
+    $("devCountInfo").textContent = `${rows.length} dari ${total} data (${ds})`;
+  }
+
+  const thead = $("devTableHead");
+  const tbody = $("devTableBody");
+  if (!thead || !tbody) return;
+
+  if (rows.length === 0) {
+    thead.innerHTML = "";
+    tbody.innerHTML = `<tr><td class="muted" style="text-align:center;padding:24px;">Tidak ada data yang sesuai filter.</td></tr>`;
+    return;
+  }
+
+  const cols = [...new Set(rows.slice(0, 50).flatMap((r) => Object.keys(r)))];
+  thead.innerHTML = `<tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr>`;
+  tbody.innerHTML = rows.slice(0, 200).map((r) => `
+    <tr>${cols.map((c) => {
+      const val = r[c];
+      const txt = val === null || val === undefined ? "-" : (typeof val === "object" ? JSON.stringify(val) : String(val));
+      return `<td class="mono" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(txt)}">${escapeHtml(txt)}</td>`;
+    }).join("")}</tr>
+  `).join("");
+}
+
+["devDataset", "devFilterSearch", "devFilterLine", "devFilterShift", "devFilterDateFrom", "devFilterDateTo"].forEach((id) => {
+  $(id)?.addEventListener("input", renderDevTab);
+  $(id)?.addEventListener("change", renderDevTab);
+});
+
+$("devResetFilterBtn")?.addEventListener("click", () => {
+  if ($("devFilterSearch")) $("devFilterSearch").value = "";
+  if ($("devFilterLine")) $("devFilterLine").value = "all";
+  if ($("devFilterShift")) $("devFilterShift").value = "all";
+  if ($("devFilterDateFrom")) $("devFilterDateFrom").value = "";
+  if ($("devFilterDateTo")) $("devFilterDateTo").value = "";
+  renderDevTab();
+});
+
+$("devExportJsonBtn")?.addEventListener("click", () => {
+  const ds = $("devDataset")?.value || "logs";
+  const rows = getDevFilteredRows();
+  const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `dev-${ds}-${getLocalDateStr()}.json`;
+  a.click();
+});
 
 // ============================================================
 // DASHBOARD REPORT (admin only)
@@ -1737,6 +1828,36 @@ function getEffectiveDurationMinutes(log) {
   }
   const liveMins = calcDurationMinutes(log.tanggal_problem_masuk, log.jam_problem_masuk, getLocalDateStr(), getLocalTimeStr());
   return { minutes: liveMins !== null ? liveMins : 0, isLive: true };
+}
+
+function getMergedDowntimeMinutes(logs) {
+  const intervals = [];
+  const nowMs = Date.now();
+  (logs || []).forEach((l) => {
+    const startStr = `${l.tanggal_problem_masuk}T${(l.jam_problem_masuk || "00:00:00").padEnd(8, ":00").slice(0, 8)}`;
+    const startMs = new Date(startStr).getTime();
+    if (!Number.isFinite(startMs)) return;
+    let endMs = nowMs;
+    if (l.tanggal_problem_selesai && l.jam_problem_selesai) {
+      const endStr = `${l.tanggal_problem_selesai}T${(l.jam_problem_selesai || "00:00:00").padEnd(8, ":00").slice(0, 8)}`;
+      const parsedEnd = new Date(endStr).getTime();
+      if (Number.isFinite(parsedEnd)) endMs = parsedEnd;
+    }
+    if (endMs > startMs) intervals.push([startMs, endMs]);
+  });
+  if (intervals.length === 0) return 0;
+  intervals.sort((a, b) => a[0] - b[0]);
+  const merged = [intervals[0]];
+  for (let i = 1; i < intervals.length; i++) {
+    const prev = merged[merged.length - 1];
+    if (intervals[i][0] <= prev[1]) {
+      prev[1] = Math.max(prev[1], intervals[i][1]);
+    } else {
+      merged.push(intervals[i]);
+    }
+  }
+  const totalMs = merged.reduce((acc, [s, e]) => acc + (e - s), 0);
+  return Math.round(totalMs / 60000);
 }
 
 function applyDashPreset(preset) {
@@ -1846,26 +1967,28 @@ function renderAdminDashboard() {
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
 
   const prodRows = getFilteredProdSessions();
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const prodShift = $("dashFilterShift")?.value || "all";
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const lineFilter = $("dashFilterLine")?.value || "all";
-  const allProdDowntimeMin = state.logs
-    .filter((l) => {
+  const allProdDowntimeMin = getMergedDowntimeMinutes(
+    state.logs.filter((l) => {
       if (l.menghambat_produksi !== true) return false;
       if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
       if (dTo && l.tanggal_problem_masuk > dTo) return false;
       if (lineFilter !== "all" && String(l.line) !== lineFilter) return false;
       return true;
     })
-    .reduce((acc, l) => acc + getEffectiveDurationMinutes(l).minutes, 0);
+  );
+  const mergedDowntimeMin = getMergedDowntimeMinutes(rows);
   const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
   const baleRate = prodNetMin > 0 ? (totalBale / (prodNetMin / 60)).toFixed(1) : "0";
 
   $("dashKpiTotal").textContent = rows.length;
   $("dashKpiOpen").textContent = openCount;
-  $("dashKpiDowntime").textContent = formatDuration(shownTotalMinutes);
+  $("dashKpiDowntime").textContent = formatDuration(mergedDowntimeMin);
   $("dashKpiAvg").textContent = formatDuration(avgMinutes);
   if ($("dashKpiBale")) $("dashKpiBale").textContent = `${totalBale} Bale`;
   if ($("dashKpiProdNet")) $("dashKpiProdNet").textContent = formatDuration(prodNetMin);
@@ -2027,7 +2150,8 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
   const prodRows = getFilteredProdSessions();
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const prodShift = $("dashFilterShift")?.value || "all";
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
   const prodNetMin = Math.max(0, prodGrossMin - totalMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
 
@@ -2049,6 +2173,7 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
     activeFilters.length > 0 ? `Filter: ${activeFilters.join(" | ")}` : null,
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
+    `Total Waktu Keseluruhan (Akumulasi): *${formatDuration(rawTotalMin)}*`,
     `Total Produksi Bale RDF: *${totalBale} Bale*`,
     `Waktu Produksi Efektif: *${formatDuration(prodNetMin)}* (Bruto: ${formatDuration(prodGrossMin)}${availPct !== null ? `, Avail: ${availPct}%` : ""})`,
     `--------------------------------`,
@@ -2268,13 +2393,12 @@ function getTutorialSteps() {
       <p>Pada tabel <strong>Daftar Log Problem</strong>, gunakan kotak pencarian dan filter (Progress, Line, Kategori, Tanggal) untuk menemukan data dengan cepat.</p>
       <ul>
         <li>Klik <strong>Report WA</strong> di baris log untuk menyalin teks laporan + gambar dokumentasi langsung ke WhatsApp.</li>
-        ${
-          isGuestUser
-            ? `<li>Pada mode Guest, aksi edit dan hapus log dinonaktifkan.</li>`
-            : isAdminUser
-              ? `<li>Sebagai <strong>Admin</strong>, Anda dapat mengedit, menyelesaikan, maupun menghapus semua log.</li>`
-              : `<li>Sebagai <strong>Teknisi</strong>, Anda dapat mengedit/menyelesaikan log milik Anda sendiri. Untuk edit log teknisi lain atau hapus log, hubungi <strong>Admin</strong>.</li>`
-        }
+        ${isGuestUser
+        ? `<li>Pada mode Guest, aksi edit dan hapus log dinonaktifkan.</li>`
+        : isAdminUser
+          ? `<li>Sebagai <strong>Admin</strong>, Anda dapat mengedit, menyelesaikan, maupun menghapus semua log.</li>`
+          : `<li>Sebagai <strong>Teknisi</strong>, Anda dapat mengedit/menyelesaikan log milik Anda sendiri. Untuk edit log teknisi lain atau hapus log, hubungi <strong>Admin</strong>.</li>`
+      }
       </ul>
     `,
   });
@@ -2494,25 +2618,41 @@ function getProdSessionMinutes(s) {
   return { minutes: live !== null ? live : 0, isLive: true };
 }
 
+function getShiftOverlapMinutes(s, shift) {
+  const toMin = (t) => {
+    const parts = String(t || "").split(":");
+    const hh = parseInt(parts[0], 10);
+    const mm = parseInt(parts[1], 10) || 0;
+    return Number.isNaN(hh) ? null : hh * 60 + mm;
+  };
+  const startM = toMin(s.waktu_mulai);
+  if (startM === null) return 0;
+  let endM = s.waktu_selesai ? toMin(s.waktu_selesai) : toMin(getLocalTimeStr());
+  if (endM === null) return 0;
+  if (endM <= startM) endM += 24 * 60;
+
+  let wStart = 0, wEnd = 24 * 60;
+  if (shift === "Shift 1") { wStart = 8 * 60; wEnd = 16 * 60; }
+  else if (shift === "Shift 2") { wStart = 16 * 60; wEnd = 24 * 60; }
+  else if (shift === "Shift 3") { wStart = 0; wEnd = 8 * 60; }
+
+  const overlap1 = Math.max(0, Math.min(endM, wEnd) - Math.max(startM, wStart));
+  const overlap2 = Math.max(0, Math.min(endM, wEnd + 24 * 60) - Math.max(startM, wStart + 24 * 60));
+  return overlap1 + overlap2;
+}
+
 function getFilteredProdSessions() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
   const shift = $("dashFilterShift")?.value || "all";
-  const inferShift = (timeStr) => {
-    const hh = parseInt(String(timeStr || "").split(":")[0], 10);
-    if (Number.isNaN(hh)) return "";
-    if (hh >= 8 && hh < 16) return "Shift 1";
-    if (hh >= 16 && hh < 24) return "Shift 2";
-    return "Shift 3";
-  };
   return (state.prodSessions || []).filter((s) => {
     if (dFrom && s.tanggal < dFrom) return false;
     if (dTo && s.tanggal > dTo) return false;
     if (line !== "all" && String(s.line) !== line) return false;
     if (shift !== "all") {
-      const sShift = String(s.shift || "").trim() || inferShift(s.waktu_mulai);
-      if (sShift !== shift) return false;
+      if (s.shift && String(s.shift).trim() !== shift) return false;
+      if (!s.shift && getShiftOverlapMinutes(s, shift) <= 0) return false;
     }
     return true;
   });

@@ -48,6 +48,7 @@
         <button class="tab-btn dash-access hidden" data-tab="dashboardTab">Dashboard</button>
         <button class="tab-btn admin-only hidden" data-tab="equipTab">Master Equipment</button>
         <button class="tab-btn admin-only hidden" data-tab="userTab">Manajemen User</button>
+        <button class="tab-btn admin-only hidden" data-tab="devTab">Dev</button>
       </nav>
     </div>
     <div class="topbar-right">
@@ -644,6 +645,68 @@
               </tr>
             </thead>
             <tbody id="equipTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <!-- TAB 5: DEV (ADMIN ONLY) -->
+    <section id="devTab" class="tab-panel admin-only hidden">
+      <div class="card">
+        <div class="card-header-row">
+          <div>
+            <h2>Dev — Semua Data &amp; Filter</h2>
+            <p class="muted" id="devCountInfo">0 data</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="devResetFilterBtn" class="btn btn-ghost btn-sm">Reset Filter</button>
+            <button type="button" id="devExportJsonBtn" class="btn btn-secondary btn-sm">Export JSON</button>
+          </div>
+        </div>
+
+        <div class="filters-grid">
+          <div class="form-group">
+            <label for="devDataset">Dataset</label>
+            <select id="devDataset">
+              <option value="logs">Log Problem</option>
+              <option value="equipments">Master Equipment</option>
+              <option value="users">Users</option>
+              <option value="baleHistory">Produksi Bale RDF</option>
+              <option value="prodSessions">Sesi Waktu Produksi</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="devFilterSearch">Cari (Semua Kolom)</label>
+            <input type="text" id="devFilterSearch" placeholder="Ketik kata kunci..." />
+          </div>
+          <div class="form-group">
+            <label for="devFilterLine">Line</label>
+            <select id="devFilterLine">
+              <option value="all">Semua Line</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="devFilterShift">Shift</label>
+            <select id="devFilterShift">
+              <option value="all">Semua Shift</option>
+              <option value="Shift 1">Shift 1</option>
+              <option value="Shift 2">Shift 2</option>
+              <option value="Shift 3">Shift 3</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="devFilterDateFrom">Dari Tanggal</label>
+            <input type="date" id="devFilterDateFrom" />
+          </div>
+          <div class="form-group">
+            <label for="devFilterDateTo">Sampai Tanggal</label>
+            <input type="date" id="devFilterDateTo" />
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top:12px;">
+          <table class="data-table">
+            <thead id="devTableHead"></thead>
+            <tbody id="devTableBody"></tbody>
           </table>
         </div>
       </div>
