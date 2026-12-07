@@ -2018,9 +2018,7 @@ function renderAdminDashboard() {
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
 
   const prodRows = getFilteredProdSessions();
-<<<<<<< Updated upstream
-  const prodShift = $("dashFilterShift")?.value || "all";
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const lineFilter = $("dashFilterLine")?.value || "all";
@@ -2034,12 +2032,6 @@ function renderAdminDashboard() {
     })
   );
   const mergedDowntimeMin = getMergedDowntimeMinutes(rows);
-=======
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
-  const allProdDowntimeMin = impactFilter === "local"
-    ? 0
-    : calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true));
->>>>>>> Stashed changes
   const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
   const baleRate = prodNetMin > 0 ? (totalBale / (prodNetMin / 60)).toFixed(1) : "0";
@@ -2123,7 +2115,6 @@ function getFilteredBaleHistory() {
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
   const shift = $("dashFilterShift")?.value || "all";
-<<<<<<< Updated upstream
   const inferShiftFromIso = (isoStr) => {
     if (!isoStr) return "";
     const d = new Date(isoStr);
@@ -2133,20 +2124,14 @@ function getFilteredBaleHistory() {
     if (hh >= 16 && hh < 24) return "Shift 2";
     return "Shift 3";
   };
-=======
->>>>>>> Stashed changes
   return (state.baleHistory || []).filter((b) => {
     if (dFrom && b.tanggal < dFrom) return false;
     if (dTo && b.tanggal > dTo) return false;
     if (line !== "all" && String(b.line || "1") !== line) return false;
-<<<<<<< Updated upstream
     if (shift !== "all") {
       const bShift = String(b.shift || "").trim() || inferShiftFromIso(b.updated_at);
       if (bShift !== shift) return false;
     }
-=======
-    if (shift !== "all" && String(b.shift || "Shift 1") !== shift) return false;
->>>>>>> Stashed changes
     return true;
   });
 }
@@ -2233,26 +2218,8 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
   const prodRows = getFilteredProdSessions();
-<<<<<<< Updated upstream
-  const prodShift = $("dashFilterShift")?.value || "all";
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
-  const prodNetMin = Math.max(0, prodGrossMin - totalMin);
-=======
   const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
-  const dFrom = $("dashDateFrom")?.value || "";
-  const dTo = $("dashDateTo")?.value || "";
-  const allProdDowntimeMin = calcMergedDowntimeMinutes(
-    state.logs.filter((l) => {
-      if (l.menghambat_produksi !== true) return false;
-      if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
-      if (dTo && l.tanggal_problem_masuk > dTo) return false;
-      if (fLine !== "all" && String(l.line) !== fLine) return false;
-      if (fShift !== "all" && String(l.shift || "") !== fShift) return false;
-      return true;
-    })
-  );
-  const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
->>>>>>> Stashed changes
+  const prodNetMin = Math.max(0, prodGrossMin - totalMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
 
   const activeFilters = [];
@@ -2270,11 +2237,7 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
     periodText,
-<<<<<<< Updated upstream
     activeFilters.length > 0 ? `Filter: ${activeFilters.join(" | ")}` : null,
-=======
-    `Filter: ${filterTags.join(" | ")}`,
->>>>>>> Stashed changes
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
     `Total Waktu Keseluruhan (Akumulasi): *${formatDuration(rawTotalMin)}*`,
@@ -3061,10 +3024,7 @@ async function loadScadaOutputBall(forceRefresh = false) {
 
 $("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
 
-<<<<<<< Updated upstream
-=======
 // Auto-refresh SCADA Output Ball setiap 1 menit
->>>>>>> Stashed changes
 setInterval(() => {
   if (state.currentUser) {
     loadScadaOutputBall(false);
