@@ -1,4 +1,4 @@
-﻿[
+[
     {
         "id":  1,
         "kode_mesin":  "103 HCIC 00",
@@ -270,6 +270,48 @@
         "kode_mesin":  "101 T 004",
         "jenis_equipment":  "test 1.4",
         "line":  "1",
+        "is_active":  true
+    },
+    {
+        "id":  40,
+        "kode_mesin":  "Residu 1.1",
+        "jenis_equipment":  "Line Residu",
+        "line":  "Residu",
+        "is_active":  true
+    },
+    {
+        "id":  41,
+        "kode_mesin":  "Residu 1.2",
+        "jenis_equipment":  "Line Residu",
+        "line":  "Residu",
+        "is_active":  true
+    },
+    {
+        "id":  42,
+        "kode_mesin":  "Residu 2.1",
+        "jenis_equipment":  "Line Residu",
+        "line":  "Residu",
+        "is_active":  true
+    },
+    {
+        "id":  43,
+        "kode_mesin":  "Residu 2.2",
+        "jenis_equipment":  "Line Residu",
+        "line":  "Residu",
+        "is_active":  true
+    },
+    {
+        "id":  44,
+        "kode_mesin":  "Feeding Hood 3.1",
+        "jenis_equipment":  "Feeding Hood",
+        "line":  "3",
+        "is_active":  true
+    },
+    {
+        "id":  45,
+        "kode_mesin":  "Feeding Hood 3.2",
+        "jenis_equipment":  "Feeding Hood",
+        "line":  "3",
         "is_active":  true
     }
 ]
