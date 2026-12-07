@@ -152,7 +152,7 @@ function loadSession() {
   try {
     const raw = localStorage.getItem("plant_logger_session");
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch { }
   return null;
 }
 
@@ -419,6 +419,51 @@ function calcDurationMinutes(sDate, sTime, eDate, eTime) {
   return diff < 0 ? 0 : diff;
 }
 
+// Hitung total durasi tanpa double-count untuk problem yang terjadi bersamaan (per Line)
+function calcMergedDowntimeMinutes(logs) {
+  if (!logs || logs.length === 0) return 0;
+  const byLine = new Map();
+  const nowMs = Date.now();
+
+  for (const l of logs) {
+    if (!l.tanggal_problem_masuk || !l.jam_problem_masuk) continue;
+    const sTime = l.jam_problem_masuk.length === 5 ? l.jam_problem_masuk + ":00" : l.jam_problem_masuk;
+    const startMs = new Date(`${l.tanggal_problem_masuk}T${sTime}`).getTime();
+    if (Number.isNaN(startMs)) continue;
+
+    let endMs = nowMs;
+    if (l.tanggal_problem_selesai && l.jam_problem_selesai) {
+      const eTime = l.jam_problem_selesai.length === 5 ? l.jam_problem_selesai + ":00" : l.jam_problem_selesai;
+      const parsedEnd = new Date(`${l.tanggal_problem_selesai}T${eTime}`).getTime();
+      if (!Number.isNaN(parsedEnd)) endMs = parsedEnd;
+    }
+    if (endMs < startMs) endMs = startMs;
+
+    const lineKey = String(l.line || "1");
+    if (!byLine.has(lineKey)) byLine.set(lineKey, []);
+    byLine.get(lineKey).push({ start: startMs, end: endMs });
+  }
+
+  let totalMin = 0;
+  for (const intervals of byLine.values()) {
+    intervals.sort((a, b) => a.start - b.start);
+    const merged = [intervals[0]];
+    for (let i = 1; i < intervals.length; i++) {
+      const cur = merged[merged.length - 1];
+      const next = intervals[i];
+      if (next.start <= cur.end) {
+        cur.end = Math.max(cur.end, next.end);
+      } else {
+        merged.push(next);
+      }
+    }
+    for (const iv of merged) {
+      totalMin += Math.round((iv.end - iv.start) / 60000);
+    }
+  }
+  return totalMin;
+}
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -683,6 +728,10 @@ function populateSelectOptions() {
       $("baleLineSelect").value = curBaleLine;
     }
   }
+  if ($("baleShiftSelect")) {
+    const h = new Date().getHours();
+    $("baleShiftSelect").value = h >= 7 && h < 15 ? "Shift 1" : "Shift 2";
+  }
 
   const prodLines = lines.length > 0 ? lines : ["1", "2", "3"];
   const prodLineOpts = prodLines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
@@ -902,9 +951,9 @@ function renderDashboard() {
   const total = state.logs.length;
   const openLogs = state.logs.filter((l) => !l.tanggal_problem_selesai || !l.jam_problem_selesai);
   const criticalOpen = openLogs.filter((l) => l.status === "critical").length;
-  const totalMinutes = state.logs
-    .filter((l) => l.menghambat_produksi === true)
-    .reduce((acc, l) => acc + (Number(l.durasi_menit) || 0), 0);
+  const totalMinutes = calcMergedDowntimeMinutes(
+    state.logs.filter((l) => l.menghambat_produksi === true)
+  );
 
   $("kpiTotal").textContent = total;
   $("kpiOpen").textContent = openLogs.length;
@@ -1020,8 +1069,125 @@ function renderLogsTable() {
     return;
   }
 
-  $("logsTableBody").innerHTML = rows
-    .map((l) => {
+  const lineFilter = $("filterLine")?.value || "all";
+  const dFrom = $("filterDateFrom")?.value || "";
+  const dTo = $("filterDateTo")?.value || "";
+  const toTs = (d, t) => `${d || "0000-00-00"} ${(t || "00:00:00").padEnd(8, ":00").slice(0, 8)}`;
+
+  const oldestRow = rows[rows.length - 1];
+  const minTs = toTs(oldestRow.tanggal_problem_masuk, oldestRow.jam_problem_masuk);
+  const newestRow = rows[0];
+  const maxTs = state.logsPage === 1 ? "9999-99-99 99:99:99" : toTs(newestRow.tanggal_problem_masuk, newestRow.jam_problem_masuk);
+
+  const prodEvents = [];
+  (state.prodSessions || []).forEach((s) => {
+    if (lineFilter !== "all" && String(s.line) !== String(lineFilter)) return;
+    if (dFrom && s.tanggal < dFrom) return;
+    if (dTo && s.tanggal > dTo) return;
+    if (s.waktu_mulai) {
+      const ts = toTs(s.tanggal, s.waktu_mulai);
+      if (ts >= minTs && ts <= maxTs) {
+        prodEvents.push({ type: "prod_start", ts, session: s });
+      }
+    }
+    if (s.waktu_selesai) {
+      const ts = toTs(s.tanggal, s.waktu_selesai);
+      if (ts >= minTs && ts <= maxTs) {
+        prodEvents.push({ type: "prod_stop", ts, session: s });
+      }
+    }
+  });
+
+  const timeline = [
+    ...rows.map((l) => ({ type: "log", ts: toTs(l.tanggal_problem_masuk, l.jam_problem_masuk), log: l })),
+    ...prodEvents,
+  ].sort((a, b) => b.ts.localeCompare(a.ts));
+
+  let lastShift = null;
+  $("logsTableBody").innerHTML = timeline
+    .map((item) => {
+      if (item.type === "prod_start") {
+        const s = item.session;
+        return `
+          <tr class="log-event-row log-event-start">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>▶ <strong>WAKTU MULAI PRODUKSI</strong> — Line ${escapeHtml(s.line)}${s.shift ? ` (${escapeHtml(s.shift)})` : ""}</span>
+                <span class="mono">${escapeHtml(s.tanggal)} ${escapeHtml(s.waktu_mulai)}${s.created_by ? ` • ${escapeHtml(s.created_by)}` : ""}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+      if (item.type === "prod_stop") {
+        const s = item.session;
+        return `
+          <tr class="log-event-row log-event-stop">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>⏹ <strong>STOP PRODUKSI</strong> — Line ${escapeHtml(s.line)}${s.shift ? ` (${escapeHtml(s.shift)})` : ""}${s.durasi_menit != null ? ` • Durasi: ${formatDuration(s.durasi_menit)}` : ""}</span>
+                <span class="mono">${escapeHtml(s.tanggal)} ${escapeHtml(s.waktu_selesai)}${s.catatan ? ` • ${escapeHtml(s.catatan)}` : ""}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+
+      const l = item.log;
+      const kegiatan = l.deskripsi_kegiatan_perbaikan || l.tindakan || "";
+      const inferShift = (timeStr) => {
+        const hh = parseInt(String(timeStr || "").split(":")[0], 10);
+        if (Number.isNaN(hh)) return "";
+        if (hh >= 8 && hh < 16) return "Shift 1";
+        if (hh >= 16 && hh < 24) return "Shift 2";
+        return "Shift 3";
+      };
+
+      let shiftBlockHtml = "";
+      const curShift = String(l.shift || "").trim() || inferShift(l.jam_problem_masuk);
+      if (curShift && curShift !== lastShift) {
+        const shiftLabel = lastShift === null
+          ? `🔄 <strong>SHIFT: ${escapeHtml(curShift)}</strong>`
+          : `🔄 <strong>PERGANTIAN SHIFT</strong> — ${escapeHtml(curShift)}`;
+        shiftBlockHtml = `
+          <tr class="log-event-row log-event-shift">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>${shiftLabel}</span>
+                <span class="mono">${escapeHtml(l.tanggal_problem_masuk)}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+      if (curShift) lastShift = curShift;
+
+      const textCombined = `${l.kategori || ""} ${l.deskripsi_kendala || ""} ${kegiatan}`.toLowerCase();
+      let logEventBlockHtml = "";
+      if (String(l.kategori || "").toLowerCase() === "start feeding" || textCombined.includes("start feeding")) {
+        logEventBlockHtml += `
+          <tr class="log-event-row log-event-start">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>▶ <strong>WAKTU MULAI PRODUKSI</strong> — Line ${escapeHtml(l.line)}${curShift ? ` (${escapeHtml(curShift)})` : ""}</span>
+                <span class="mono">${escapeHtml(l.tanggal_problem_masuk)} ${escapeHtml(l.jam_problem_masuk)}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      } else if (textCombined.includes("stop feeding") || textCombined.includes("stop produksi")) {
+        logEventBlockHtml += `
+          <tr class="log-event-row log-event-stop">
+            <td colspan="14">
+              <div class="log-event-block">
+                <span>⏹ <strong>STOP PRODUKSI</strong> — Line ${escapeHtml(l.line)}${curShift ? ` (${escapeHtml(curShift)})` : ""}</span>
+                <span class="mono">${escapeHtml(l.tanggal_problem_masuk)} ${escapeHtml(l.jam_problem_masuk)}</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
       const sevBadge = l.status === "critical" ? "badge-critical" : "badge-moderate";
       const impactBadge = l.menghambat_produksi === true
@@ -1030,7 +1196,6 @@ function renderLogsTable() {
       const progBadge = isResolved
         ? `<span class="badge badge-resolved">Resolved</span>`
         : `<span class="badge badge-open">Open</span>`;
-      const kegiatan = l.deskripsi_kegiatan_perbaikan || l.tindakan || "";
       const repFiles = asArray(l.lampiran_report);
       const resFiles = asArray(l.lampiran_resolve);
       const docBtns = [];
@@ -1041,7 +1206,7 @@ function renderLogsTable() {
         docBtns.push(`<button type="button" class="doc-btn" onclick="openLogMedia(${l.id}, 'resolve')">✅ Resolve (${resFiles.length})</button>`);
       }
 
-      return `
+      return `${shiftBlockHtml}${logEventBlockHtml}
         <tr>
           <td class="mono">#${l.id}</td>
           <td class="mono">${escapeHtml(l.tanggal_problem_masuk)}<br>${escapeHtml(l.jam_problem_masuk)}</td>
@@ -1605,8 +1770,99 @@ function renderAll() {
   renderLogsTable();
   renderEquipTable();
   if (isAdmin()) renderUserTable();
+  if (isAdmin()) renderDevTab();
   if (canViewDashboard()) renderAdminDashboard();
 }
+
+// ============================================================
+// DEV TAB (ADMIN ONLY - ALL DATA & FILTERS)
+// ============================================================
+function getDevFilteredRows() {
+  const ds = $("devDataset")?.value || "logs";
+  const q = ($("devFilterSearch")?.value || "").trim().toLowerCase();
+  const line = $("devFilterLine")?.value || "all";
+  const shift = $("devFilterShift")?.value || "all";
+  const dFrom = $("devFilterDateFrom")?.value || "";
+  const dTo = $("devFilterDateTo")?.value || "";
+
+  const raw = Array.isArray(state[ds]) ? state[ds] : [];
+  return raw.filter((row) => {
+    if (line !== "all" && row.line !== undefined && String(row.line) !== line) return false;
+    if (shift !== "all") {
+      const rShift = String(row.shift || "").trim();
+      if (rShift && rShift !== shift) return false;
+    }
+    const rowDate = row.tanggal_problem_masuk || row.tanggal || "";
+    if (dFrom && rowDate && rowDate < dFrom) return false;
+    if (dTo && rowDate && rowDate > dTo) return false;
+    if (q) {
+      const hay = JSON.stringify(row).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderDevTab() {
+  if (!isAdmin()) return;
+  const lineSel = $("devFilterLine");
+  if (lineSel && lineSel.options.length <= 1) {
+    const lines = [...new Set((state.equipments || []).map((e) => String(e.line)).filter(Boolean))].sort();
+    lineSel.innerHTML = `<option value="all">Semua Line</option>` +
+      lines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
+  }
+
+  const rows = getDevFilteredRows();
+  const ds = $("devDataset")?.value || "logs";
+  const total = (state[ds] || []).length;
+  if ($("devCountInfo")) {
+    $("devCountInfo").textContent = `${rows.length} dari ${total} data (${ds})`;
+  }
+
+  const thead = $("devTableHead");
+  const tbody = $("devTableBody");
+  if (!thead || !tbody) return;
+
+  if (rows.length === 0) {
+    thead.innerHTML = "";
+    tbody.innerHTML = `<tr><td class="muted" style="text-align:center;padding:24px;">Tidak ada data yang sesuai filter.</td></tr>`;
+    return;
+  }
+
+  const cols = [...new Set(rows.slice(0, 50).flatMap((r) => Object.keys(r)))];
+  thead.innerHTML = `<tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr>`;
+  tbody.innerHTML = rows.slice(0, 200).map((r) => `
+    <tr>${cols.map((c) => {
+      const val = r[c];
+      const txt = val === null || val === undefined ? "-" : (typeof val === "object" ? JSON.stringify(val) : String(val));
+      return `<td class="mono" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(txt)}">${escapeHtml(txt)}</td>`;
+    }).join("")}</tr>
+  `).join("");
+}
+
+["devDataset", "devFilterSearch", "devFilterLine", "devFilterShift", "devFilterDateFrom", "devFilterDateTo"].forEach((id) => {
+  $(id)?.addEventListener("input", renderDevTab);
+  $(id)?.addEventListener("change", renderDevTab);
+});
+
+$("devResetFilterBtn")?.addEventListener("click", () => {
+  if ($("devFilterSearch")) $("devFilterSearch").value = "";
+  if ($("devFilterLine")) $("devFilterLine").value = "all";
+  if ($("devFilterShift")) $("devFilterShift").value = "all";
+  if ($("devFilterDateFrom")) $("devFilterDateFrom").value = "";
+  if ($("devFilterDateTo")) $("devFilterDateTo").value = "";
+  renderDevTab();
+});
+
+$("devExportJsonBtn")?.addEventListener("click", () => {
+  const ds = $("devDataset")?.value || "logs";
+  const rows = getDevFilteredRows();
+  const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `dev-${ds}-${getLocalDateStr()}.json`;
+  a.click();
+});
 
 // ============================================================
 // DASHBOARD REPORT (admin only)
@@ -1621,6 +1877,36 @@ function getEffectiveDurationMinutes(log) {
   }
   const liveMins = calcDurationMinutes(log.tanggal_problem_masuk, log.jam_problem_masuk, getLocalDateStr(), getLocalTimeStr());
   return { minutes: liveMins !== null ? liveMins : 0, isLive: true };
+}
+
+function getMergedDowntimeMinutes(logs) {
+  const intervals = [];
+  const nowMs = Date.now();
+  (logs || []).forEach((l) => {
+    const startStr = `${l.tanggal_problem_masuk}T${(l.jam_problem_masuk || "00:00:00").padEnd(8, ":00").slice(0, 8)}`;
+    const startMs = new Date(startStr).getTime();
+    if (!Number.isFinite(startMs)) return;
+    let endMs = nowMs;
+    if (l.tanggal_problem_selesai && l.jam_problem_selesai) {
+      const endStr = `${l.tanggal_problem_selesai}T${(l.jam_problem_selesai || "00:00:00").padEnd(8, ":00").slice(0, 8)}`;
+      const parsedEnd = new Date(endStr).getTime();
+      if (Number.isFinite(parsedEnd)) endMs = parsedEnd;
+    }
+    if (endMs > startMs) intervals.push([startMs, endMs]);
+  });
+  if (intervals.length === 0) return 0;
+  intervals.sort((a, b) => a[0] - b[0]);
+  const merged = [intervals[0]];
+  for (let i = 1; i < intervals.length; i++) {
+    const prev = merged[merged.length - 1];
+    if (intervals[i][0] <= prev[1]) {
+      prev[1] = Math.max(prev[1], intervals[i][1]);
+    } else {
+      merged.push(intervals[i]);
+    }
+  }
+  const totalMs = merged.reduce((acc, [s, e]) => acc + (e - s), 0);
+  return Math.round(totalMs / 60000);
 }
 
 function applyDashPreset(preset) {
@@ -1724,32 +2010,43 @@ function renderAdminDashboard() {
     eqItem.minutes += minutes;
   });
 
-  const shownTotalMinutes = impactFilter === "all" ? prodMinutes : totalMinutes;
+  const shownTotalMinutes = impactFilter === "all"
+    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true))
+    : calcMergedDowntimeMinutes(rows);
   const avgMinutes = rows.length > 0 ? Math.round(shownTotalMinutes / rows.length) : 0;
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
 
   const prodRows = getFilteredProdSessions();
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+<<<<<<< Updated upstream
+  const prodShift = $("dashFilterShift")?.value || "all";
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const lineFilter = $("dashFilterLine")?.value || "all";
-  const allProdDowntimeMin = state.logs
-    .filter((l) => {
+  const allProdDowntimeMin = getMergedDowntimeMinutes(
+    state.logs.filter((l) => {
       if (l.menghambat_produksi !== true) return false;
       if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
       if (dTo && l.tanggal_problem_masuk > dTo) return false;
       if (lineFilter !== "all" && String(l.line) !== lineFilter) return false;
       return true;
     })
-    .reduce((acc, l) => acc + getEffectiveDurationMinutes(l).minutes, 0);
+  );
+  const mergedDowntimeMin = getMergedDowntimeMinutes(rows);
+=======
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const allProdDowntimeMin = impactFilter === "local"
+    ? 0
+    : calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true));
+>>>>>>> Stashed changes
   const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
   const baleRate = prodNetMin > 0 ? (totalBale / (prodNetMin / 60)).toFixed(1) : "0";
 
   $("dashKpiTotal").textContent = rows.length;
   $("dashKpiOpen").textContent = openCount;
-  $("dashKpiDowntime").textContent = formatDuration(shownTotalMinutes);
+  $("dashKpiDowntime").textContent = formatDuration(mergedDowntimeMin);
   $("dashKpiAvg").textContent = formatDuration(avgMinutes);
   if ($("dashKpiBale")) $("dashKpiBale").textContent = `${totalBale} Bale`;
   if ($("dashKpiProdNet")) $("dashKpiProdNet").textContent = formatDuration(prodNetMin);
@@ -1825,10 +2122,31 @@ function getFilteredBaleHistory() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
+  const shift = $("dashFilterShift")?.value || "all";
+<<<<<<< Updated upstream
+  const inferShiftFromIso = (isoStr) => {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return "";
+    const hh = d.getHours();
+    if (hh >= 8 && hh < 16) return "Shift 1";
+    if (hh >= 16 && hh < 24) return "Shift 2";
+    return "Shift 3";
+  };
+=======
+>>>>>>> Stashed changes
   return (state.baleHistory || []).filter((b) => {
     if (dFrom && b.tanggal < dFrom) return false;
     if (dTo && b.tanggal > dTo) return false;
     if (line !== "all" && String(b.line || "1") !== line) return false;
+<<<<<<< Updated upstream
+    if (shift !== "all") {
+      const bShift = String(b.shift || "").trim() || inferShiftFromIso(b.updated_at);
+      if (bShift !== shift) return false;
+    }
+=======
+    if (shift !== "all" && String(b.shift || "Shift 1") !== shift) return false;
+>>>>>>> Stashed changes
     return true;
   });
 }
@@ -1837,7 +2155,7 @@ function renderDashBaleTable(baleRows) {
   const tbody = $("dashBaleBody");
   if (!tbody) return;
   if (!baleRows || baleRows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">Belum ada catatan produksi Bale RDF pada rentang waktu ini.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Belum ada catatan produksi Bale RDF pada rentang waktu ini.</td></tr>`;
     return;
   }
   tbody.innerHTML = baleRows
@@ -1849,6 +2167,7 @@ function renderDashBaleTable(baleRows) {
         <tr>
           <td class="mono">${escapeHtml(b.tanggal)}</td>
           <td>Line ${escapeHtml(b.line || "1")}</td>
+          <td>${escapeHtml(b.shift || "Shift 1")}</td>
           <td class="mono"><strong>${Number(b.total_bale) || 0} Bale</strong></td>
           <td class="mono">${escapeHtml(updTime)}</td>
           <td>${escapeHtml(b.updated_by || "-")}</td>
@@ -1882,30 +2201,83 @@ document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
 $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const rows = getDashFilteredLogs();
   const periodText = $("dashPeriodLabel")?.textContent || "Periode: -";
-  let totalMin = 0;
+  const fLine = $("dashFilterLine")?.value || "all";
+  const fShift = $("dashFilterShift")?.value || "all";
+  const fProg = $("dashFilterProgress")?.value || "all";
+  const fDur = $("dashFilterMinDuration")?.value || "all";
+  const fImpact = $("dashFilterImpact")?.value || "all";
+
+  const filterTags = [
+    fLine !== "all" ? `Line ${fLine}` : "Semua Line",
+    fShift !== "all" ? fShift : "Semua Shift",
+    fProg !== "all" ? (fProg === "open" ? "Open" : "Resolved") : null,
+    fDur === "gte15" ? "Durasi ≥ 15 mnt" : null,
+    fImpact === "prod" ? "Hambat Produksi" : fImpact === "local" ? "Lokal Alat" : null,
+  ].filter(Boolean);
+
   let openCount = 0;
   const itemLines = rows.map((l, idx) => {
     const { minutes, isLive } = getEffectiveDurationMinutes(l);
-    totalMin += minutes;
     if (isLive) openCount++;
     const statusTag = isLive ? "OPEN" : "RESOLVED";
     const mulai = `${l.tanggal_problem_masuk} ${l.jam_problem_masuk}`;
     const berakhir = isLive ? "Belum selesai" : `${l.tanggal_problem_selesai} ${l.jam_problem_selesai}`;
-    return `${idx + 1}. [Line ${l.line}] *${l.kode}* (${l.nama_equipment})\n   • Problem: ${l.deskripsi_kendala}\n   • Waktu: ${mulai} s/d ${berakhir}\n   • Durasi: ${formatDuration(minutes)}${isLive ? " (berjalan)" : ""} [${statusTag}]`;
+    const impactTag = l.menghambat_produksi === true ? "Hambat Produksi" : "Lokal Alat";
+    return `${idx + 1}. [Line ${l.line}] *${l.kode}* (${l.nama_equipment})\n   • Problem: ${l.deskripsi_kendala}\n   • Waktu: ${mulai} s/d ${berakhir}\n   • Durasi: ${formatDuration(minutes)}${isLive ? " (berjalan)" : ""} [${statusTag} | ${impactTag}]`;
   });
+
+  const totalMin = fImpact === "all"
+    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true))
+    : calcMergedDowntimeMinutes(rows);
 
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
   const prodRows = getFilteredProdSessions();
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+<<<<<<< Updated upstream
+  const prodShift = $("dashFilterShift")?.value || "all";
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
   const prodNetMin = Math.max(0, prodGrossMin - totalMin);
+=======
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const allProdDowntimeMin = calcMergedDowntimeMinutes(
+    state.logs.filter((l) => {
+      if (l.menghambat_produksi !== true) return false;
+      if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
+      if (dTo && l.tanggal_problem_masuk > dTo) return false;
+      if (fLine !== "all" && String(l.line) !== fLine) return false;
+      if (fShift !== "all" && String(l.shift || "") !== fShift) return false;
+      return true;
+    })
+  );
+  const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
+>>>>>>> Stashed changes
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
+
+  const activeFilters = [];
+  const fLine = $("dashFilterLine")?.value || "all";
+  const fShift = $("dashFilterShift")?.value || "all";
+  const fProg = $("dashFilterProgress")?.value || "all";
+  const fMinDur = Number($("dashFilterMinDuration")?.value || 0);
+  const fImpact = $("dashFilterImpact")?.value || "all";
+  if (fLine !== "all") activeFilters.push(`Line ${fLine}`);
+  if (fShift !== "all") activeFilters.push(fShift);
+  if (fProg !== "all") activeFilters.push(`Status: ${fProg === "open" ? "Open" : "Resolved"}`);
+  if (fMinDur > 0) activeFilters.push(`Durasi >= ${fMinDur} mnt`);
+  if (fImpact !== "all") activeFilters.push(fImpact === "prod" ? "Hambat Produksi" : "Lokal Alat");
 
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
     periodText,
+<<<<<<< Updated upstream
+    activeFilters.length > 0 ? `Filter: ${activeFilters.join(" | ")}` : null,
+=======
+    `Filter: ${filterTags.join(" | ")}`,
+>>>>>>> Stashed changes
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
+    `Total Waktu Keseluruhan (Akumulasi): *${formatDuration(rawTotalMin)}*`,
     `Total Produksi Bale RDF: *${totalBale} Bale*`,
     `Waktu Produksi Efektif: *${formatDuration(prodNetMin)}* (Bruto: ${formatDuration(prodGrossMin)}${availPct !== null ? `, Avail: ${availPct}%` : ""})`,
     `--------------------------------`,
@@ -2125,13 +2497,12 @@ function getTutorialSteps() {
       <p>Pada tabel <strong>Daftar Log Problem</strong>, gunakan kotak pencarian dan filter (Progress, Line, Kategori, Tanggal) untuk menemukan data dengan cepat.</p>
       <ul>
         <li>Klik <strong>Report WA</strong> di baris log untuk menyalin teks laporan + gambar dokumentasi langsung ke WhatsApp.</li>
-        ${
-          isGuestUser
-            ? `<li>Pada mode Guest, aksi edit dan hapus log dinonaktifkan.</li>`
-            : isAdminUser
-              ? `<li>Sebagai <strong>Admin</strong>, Anda dapat mengedit, menyelesaikan, maupun menghapus semua log.</li>`
-              : `<li>Sebagai <strong>Teknisi</strong>, Anda dapat mengedit/menyelesaikan log milik Anda sendiri. Untuk edit log teknisi lain atau hapus log, hubungi <strong>Admin</strong>.</li>`
-        }
+        ${isGuestUser
+        ? `<li>Pada mode Guest, aksi edit dan hapus log dinonaktifkan.</li>`
+        : isAdminUser
+          ? `<li>Sebagai <strong>Admin</strong>, Anda dapat mengedit, menyelesaikan, maupun menghapus semua log.</li>`
+          : `<li>Sebagai <strong>Teknisi</strong>, Anda dapat mengedit/menyelesaikan log milik Anda sendiri. Untuk edit log teknisi lain atau hapus log, hubungi <strong>Admin</strong>.</li>`
+      }
       </ul>
     `,
   });
@@ -2231,13 +2602,22 @@ function renderBaleCounter() {
   if ($("balePerLineList")) {
     const lines = getUniqueLines(true);
     const displayLines = lines.length > 0 ? lines : ["1", "2", "3"];
-    const byLine = new Map(todayRows.map((r) => [String(r.line || "1"), Number(r.total_bale) || 0]));
+    const byLine = new Map();
     todayRows.forEach((r) => {
       const k = String(r.line || "1");
       if (!displayLines.includes(k)) displayLines.push(k);
+      if (!byLine.has(k)) byLine.set(k, { total: 0, s1: 0, s2: 0 });
+      const entry = byLine.get(k);
+      const val = Number(r.total_bale) || 0;
+      entry.total += val;
+      if (String(r.shift || "Shift 1") === "Shift 2") entry.s2 += val;
+      else entry.s1 += val;
     });
     $("balePerLineList").innerHTML = displayLines
-      .map((l) => `<span class="bale-line-pill">Line ${escapeHtml(l)}: <strong>${byLine.get(String(l)) ?? 0}</strong></span>`)
+      .map((l) => {
+        const d = byLine.get(String(l)) || { total: 0, s1: 0, s2: 0 };
+        return `<span class="bale-line-pill">Line ${escapeHtml(l)}: <strong>${d.total}</strong> <span class="muted">(S1: ${d.s1} | S2: ${d.s2})</span></span>`;
+      })
       .join("");
   }
 
@@ -2251,7 +2631,7 @@ function renderBaleCounter() {
         minute: "2-digit",
       });
       const byPart = latest.updated_by ? ` oleh ${latest.updated_by}` : "";
-      $("baleLastUpdated").textContent = `Update terakhir Line ${latest.line || "1"} jam ${timePart}${byPart}`;
+      $("baleLastUpdated").textContent = `Update terakhir Line ${latest.line || "1"} (${latest.shift || "Shift 1"}) jam ${timePart}${byPart}`;
     } else {
       $("baleLastUpdated").textContent = "Belum ada update hari ini";
     }
@@ -2287,11 +2667,12 @@ async function incrementBaleCounter(delta) {
   }
   const todayStr = getLocalDateStr();
   const selectedLine = $("baleLineSelect")?.value || "1";
+  const selectedShift = $("baleShiftSelect")?.value || "Shift 1";
   const actor = state.currentUser.full_name || state.currentUser.username || "";
   try {
-    // Ambil nilai terbaru hari ini untuk line terpilih agar tidak menimpa update teknisi lain
+    // Ambil nilai terbaru hari ini untuk line & shift terpilih agar tidak menimpa update teknisi lain
     const existing = await supabaseRest(
-      `bale_daily_counters?tanggal=eq.${todayStr}&line=eq.${encodeURIComponent(selectedLine)}&select=*`
+      `bale_daily_counters?tanggal=eq.${todayStr}&line=eq.${encodeURIComponent(selectedLine)}&shift=eq.${encodeURIComponent(selectedShift)}&select=*`
     );
     const currentTotal = existing && existing.length > 0 ? Number(existing[0].total_bale) || 0 : 0;
     const newTotal = currentTotal + addVal;
@@ -2302,6 +2683,7 @@ async function incrementBaleCounter(delta) {
       body: JSON.stringify({
         tanggal: todayStr,
         line: selectedLine,
+        shift: selectedShift,
         total_bale: newTotal,
         updated_at: new Date().toISOString(),
         updated_by: actor,
@@ -2310,18 +2692,19 @@ async function incrementBaleCounter(delta) {
     const saved = rows && rows[0] ? rows[0] : {
       tanggal: todayStr,
       line: selectedLine,
+      shift: selectedShift,
       total_bale: newTotal,
       updated_at: new Date().toISOString(),
       updated_by: actor,
     };
     const hIdx = state.baleHistory.findIndex(
-      (r) => r.tanggal === todayStr && String(r.line || "1") === String(selectedLine)
+      (r) => r.tanggal === todayStr && String(r.line || "1") === String(selectedLine) && String(r.shift || "Shift 1") === String(selectedShift)
     );
     if (hIdx !== -1) state.baleHistory[hIdx] = saved;
     else state.baleHistory.unshift(saved);
     renderBaleCounter();
     if (canViewDashboard()) renderAdminDashboard();
-    showToast(`+${addVal} Bale Line ${selectedLine} (Total Line ${selectedLine}: ${saved.total_bale})`);
+    showToast(`+${addVal} Bale Line ${selectedLine} (${selectedShift}) — Total: ${saved.total_bale}`);
   } catch (err) {
     showToast("Gagal update Bale: " + err.message);
   }
@@ -2351,14 +2734,42 @@ function getProdSessionMinutes(s) {
   return { minutes: live !== null ? live : 0, isLive: true };
 }
 
+function getShiftOverlapMinutes(s, shift) {
+  const toMin = (t) => {
+    const parts = String(t || "").split(":");
+    const hh = parseInt(parts[0], 10);
+    const mm = parseInt(parts[1], 10) || 0;
+    return Number.isNaN(hh) ? null : hh * 60 + mm;
+  };
+  const startM = toMin(s.waktu_mulai);
+  if (startM === null) return 0;
+  let endM = s.waktu_selesai ? toMin(s.waktu_selesai) : toMin(getLocalTimeStr());
+  if (endM === null) return 0;
+  if (endM <= startM) endM += 24 * 60;
+
+  let wStart = 0, wEnd = 24 * 60;
+  if (shift === "Shift 1") { wStart = 8 * 60; wEnd = 16 * 60; }
+  else if (shift === "Shift 2") { wStart = 16 * 60; wEnd = 24 * 60; }
+  else if (shift === "Shift 3") { wStart = 0; wEnd = 8 * 60; }
+
+  const overlap1 = Math.max(0, Math.min(endM, wEnd) - Math.max(startM, wStart));
+  const overlap2 = Math.max(0, Math.min(endM, wEnd + 24 * 60) - Math.max(startM, wStart + 24 * 60));
+  return overlap1 + overlap2;
+}
+
 function getFilteredProdSessions() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
+  const shift = $("dashFilterShift")?.value || "all";
   return (state.prodSessions || []).filter((s) => {
     if (dFrom && s.tanggal < dFrom) return false;
     if (dTo && s.tanggal > dTo) return false;
     if (line !== "all" && String(s.line) !== line) return false;
+    if (shift !== "all") {
+      if (s.shift && String(s.shift).trim() !== shift) return false;
+      if (!s.shift && getShiftOverlapMinutes(s, shift) <= 0) return false;
+    }
     return true;
   });
 }
@@ -2406,9 +2817,9 @@ function renderProdWidget() {
   const todayStr = getLocalDateStr();
   const todaySessions = (state.prodSessions || []).filter((s) => s.tanggal === todayStr);
   const todayGross = todaySessions.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
-  const todayProdDowntime = (state.logs || [])
-    .filter((l) => l.tanggal_problem_masuk === todayStr && l.menghambat_produksi === true)
-    .reduce((acc, l) => acc + getEffectiveDurationMinutes(l).minutes, 0);
+  const todayProdDowntime = calcMergedDowntimeMinutes(
+    (state.logs || []).filter((l) => l.tanggal_problem_masuk === todayStr && l.menghambat_produksi === true)
+  );
   const todayNet = Math.max(0, todayGross - todayProdDowntime);
 
   if ($("prodTodayDate")) $("prodTodayDate").textContent = todayStr;
@@ -2452,6 +2863,7 @@ async function loadProdSessions() {
     state.prodSessions = [];
   }
   renderProdWidget();
+  renderLogsTable();
 }
 
 $("prodLineSelect")?.addEventListener("change", renderProdWidget);
@@ -2478,6 +2890,7 @@ $("prodStartBtn")?.addEventListener("click", async () => {
     });
     if (rows && rows[0]) state.prodSessions.unshift(rows[0]);
     renderProdWidget();
+    renderLogsTable();
     if (canViewDashboard()) renderAdminDashboard();
     showToast(`Produksi Line ${line} dimulai (${nowTime})`);
   } catch (err) {
@@ -2506,6 +2919,7 @@ $("prodStopBtn")?.addEventListener("click", async () => {
       if (idx !== -1) state.prodSessions[idx] = rows[0];
     }
     renderProdWidget();
+    renderLogsTable();
     if (canViewDashboard()) renderAdminDashboard();
     showToast(`Produksi Line ${line} dihentikan (${formatDuration(dur)})`);
   } catch (err) {
@@ -2600,6 +3014,63 @@ window.deleteProdSession = async function (id) {
   }
 };
 
+// ============================================================
+// SCADA OUTPUT BALL (GET /api/scada)
+// ============================================================
+async function loadScadaOutputBall(forceRefresh = false) {
+  const valEl = $("scadaOutputBall");
+  const timeEl = $("scadaUpdatedAt");
+  const btnEl = $("scadaRefreshBtn");
+  if (!valEl || !timeEl) return;
+
+  const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  const endpoint = `${base}/api/scada${forceRefresh ? "?refresh=1" : ""}`;
+
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Memuat...";
+  }
+  try {
+    const res = await fetch(endpoint);
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.data) {
+      throw new Error(json.error || `HTTP ${res.status}`);
+    }
+    valEl.textContent = json.data.outputBall ?? "-";
+    if ($("scadaPerLineList") && json.data.lines) {
+      const { line1, line2, line3 } = json.data.lines;
+      $("scadaPerLineList").innerHTML = [
+        `<span class="bale-line-pill">Line 1: <strong>${line1 ?? "-"}</strong></span>`,
+        `<span class="bale-line-pill">Line 2: <strong>${line2 ?? "-"}</strong></span>`,
+        `<span class="bale-line-pill">Line 3: <strong>${line3 ?? "-"}</strong></span>`,
+      ].join("");
+    }
+    const upd = json.data.updatedAt
+      ? new Date(json.data.updatedAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" })
+      : "-";
+    timeEl.textContent = `Update terakhir: ${upd}`;
+  } catch (err) {
+    timeEl.textContent = `SCADA tidak terhubung (${err.message})`;
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = "Refresh SCADA";
+    }
+  }
+}
+
+$("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
+
+<<<<<<< Updated upstream
+=======
+// Auto-refresh SCADA Output Ball setiap 1 menit
+>>>>>>> Stashed changes
+setInterval(() => {
+  if (state.currentUser) {
+    loadScadaOutputBall(false);
+  }
+}, 60 * 1000);
+
 async function loadAppData() {
   try {
     const data = await api("/api/bootstrap");
@@ -2625,6 +3096,7 @@ async function loadAppData() {
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
     await Promise.all([loadBaleCounter(), loadProdSessions()]);
+    loadScadaOutputBall(false);
     renderAll();
     maybeShowTutorial();
   }
