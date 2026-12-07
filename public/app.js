@@ -2223,16 +2223,16 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
 
   const activeFilters = [];
-  const fLine = $("dashFilterLine")?.value || "all";
-  const fShift = $("dashFilterShift")?.value || "all";
-  const fProg = $("dashFilterProgress")?.value || "all";
-  const fMinDur = Number($("dashFilterMinDuration")?.value || 0);
-  const fImpact = $("dashFilterImpact")?.value || "all";
-  if (fLine !== "all") activeFilters.push(`Line ${fLine}`);
-  if (fShift !== "all") activeFilters.push(fShift);
-  if (fProg !== "all") activeFilters.push(`Status: ${fProg === "open" ? "Open" : "Resolved"}`);
-  if (fMinDur > 0) activeFilters.push(`Durasi >= ${fMinDur} mnt`);
-  if (fImpact !== "all") activeFilters.push(fImpact === "prod" ? "Hambat Produksi" : "Lokal Alat");
+  const waLine = $("dashFilterLine")?.value || "all";
+  const waShift = $("dashFilterShift")?.value || "all";
+  const waProg = $("dashFilterProgress")?.value || "all";
+  const waMinDur = Number($("dashFilterMinDuration")?.value || 0);
+  const waImpact = $("dashFilterImpact")?.value || "all";
+  if (waLine !== "all") activeFilters.push(`Line ${waLine}`);
+  if (waShift !== "all") activeFilters.push(waShift);
+  if (waProg !== "all") activeFilters.push(`Status: ${waProg === "open" ? "Open" : "Resolved"}`);
+  if (waMinDur > 0) activeFilters.push(`Durasi >= ${waMinDur} mnt`);
+  if (waImpact !== "all") activeFilters.push(waImpact === "prod" ? "Hambat Produksi" : "Lokal Alat");
 
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
