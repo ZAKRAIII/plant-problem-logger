@@ -2994,7 +2994,9 @@ async function loadScadaOutputBall(forceRefresh = false) {
     btnEl.textContent = "Memuat...";
   }
   try {
-    const res = await fetch(endpoint);
+    const res = await fetch(endpoint, {
+      headers: { "ngrok-skip-browser-warning": "true" },
+    });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json.ok || !json.data) {
       throw new Error(json.error || `HTTP ${res.status}`);
