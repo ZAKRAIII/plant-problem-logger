@@ -7,9 +7,6 @@ data/uploads/*
 Thumbs.db
 *.log
 
-<<<<<<< Updated upstream
 # Environment & Dependencies
-=======
->>>>>>> Stashed changes
 .env
 node_modules/
