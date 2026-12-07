@@ -1,6 +1,8 @@
 @echo off
 cd /d "%~dp0"
-echo Starting Plant Problem Logger + SCADA Server...
-start "" cmd /c "timeout /t 2 /nobreak >nul & start "" "http://localhost:3001/?supabase=1""
-node scada-server.js
-pause
+echo Starting SCADA ^& Plant Problem Logger Server...
+start "SCADA Server" cmd /k "cd /d "%~dp0" && node scada-server.js"
+timeout /t 2 /nobreak >nul
+echo Starting Ngrok Tunnel...
+start "Ngrok Tunnel" cmd /k ""C:\Users\cctv\AppData\Local\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" http --url=elude-carefully-immunize.ngrok-free.dev 3001"
+echo Semua layanan sudah dijalankan!
