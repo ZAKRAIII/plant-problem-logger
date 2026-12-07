@@ -419,6 +419,51 @@ function calcDurationMinutes(sDate, sTime, eDate, eTime) {
   return diff < 0 ? 0 : diff;
 }
 
+// Hitung total durasi tanpa double-count untuk problem yang terjadi bersamaan (per Line)
+function calcMergedDowntimeMinutes(logs) {
+  if (!logs || logs.length === 0) return 0;
+  const byLine = new Map();
+  const nowMs = Date.now();
+
+  for (const l of logs) {
+    if (!l.tanggal_problem_masuk || !l.jam_problem_masuk) continue;
+    const sTime = l.jam_problem_masuk.length === 5 ? l.jam_problem_masuk + ":00" : l.jam_problem_masuk;
+    const startMs = new Date(`${l.tanggal_problem_masuk}T${sTime}`).getTime();
+    if (Number.isNaN(startMs)) continue;
+
+    let endMs = nowMs;
+    if (l.tanggal_problem_selesai && l.jam_problem_selesai) {
+      const eTime = l.jam_problem_selesai.length === 5 ? l.jam_problem_selesai + ":00" : l.jam_problem_selesai;
+      const parsedEnd = new Date(`${l.tanggal_problem_selesai}T${eTime}`).getTime();
+      if (!Number.isNaN(parsedEnd)) endMs = parsedEnd;
+    }
+    if (endMs < startMs) endMs = startMs;
+
+    const lineKey = String(l.line || "1");
+    if (!byLine.has(lineKey)) byLine.set(lineKey, []);
+    byLine.get(lineKey).push({ start: startMs, end: endMs });
+  }
+
+  let totalMin = 0;
+  for (const intervals of byLine.values()) {
+    intervals.sort((a, b) => a.start - b.start);
+    const merged = [intervals[0]];
+    for (let i = 1; i < intervals.length; i++) {
+      const cur = merged[merged.length - 1];
+      const next = intervals[i];
+      if (next.start <= cur.end) {
+        cur.end = Math.max(cur.end, next.end);
+      } else {
+        merged.push(next);
+      }
+    }
+    for (const iv of merged) {
+      totalMin += Math.round((iv.end - iv.start) / 60000);
+    }
+  }
+  return totalMin;
+}
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -683,6 +728,10 @@ function populateSelectOptions() {
       $("baleLineSelect").value = curBaleLine;
     }
   }
+  if ($("baleShiftSelect")) {
+    const h = new Date().getHours();
+    $("baleShiftSelect").value = h >= 7 && h < 15 ? "Shift 1" : "Shift 2";
+  }
 
   const prodLines = lines.length > 0 ? lines : ["1", "2", "3"];
   const prodLineOpts = prodLines.map((l) => `<option value="${escapeHtml(l)}">Line ${escapeHtml(l)}</option>`).join("");
@@ -902,9 +951,9 @@ function renderDashboard() {
   const total = state.logs.length;
   const openLogs = state.logs.filter((l) => !l.tanggal_problem_selesai || !l.jam_problem_selesai);
   const criticalOpen = openLogs.filter((l) => l.status === "critical").length;
-  const totalMinutes = state.logs
-    .filter((l) => l.menghambat_produksi === true)
-    .reduce((acc, l) => acc + (Number(l.durasi_menit) || 0), 0);
+  const totalMinutes = calcMergedDowntimeMinutes(
+    state.logs.filter((l) => l.menghambat_produksi === true)
+  );
 
   $("kpiTotal").textContent = total;
   $("kpiOpen").textContent = openLogs.length;
@@ -1961,12 +2010,15 @@ function renderAdminDashboard() {
     eqItem.minutes += minutes;
   });
 
-  const shownTotalMinutes = impactFilter === "all" ? prodMinutes : totalMinutes;
+  const shownTotalMinutes = impactFilter === "all"
+    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true))
+    : calcMergedDowntimeMinutes(rows);
   const avgMinutes = rows.length > 0 ? Math.round(shownTotalMinutes / rows.length) : 0;
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
 
   const prodRows = getFilteredProdSessions();
+<<<<<<< Updated upstream
   const prodShift = $("dashFilterShift")?.value || "all";
   const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
   const dFrom = $("dashDateFrom")?.value || "";
@@ -1982,6 +2034,12 @@ function renderAdminDashboard() {
     })
   );
   const mergedDowntimeMin = getMergedDowntimeMinutes(rows);
+=======
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const allProdDowntimeMin = impactFilter === "local"
+    ? 0
+    : calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true));
+>>>>>>> Stashed changes
   const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
   const baleRate = prodNetMin > 0 ? (totalBale / (prodNetMin / 60)).toFixed(1) : "0";
@@ -2065,6 +2123,7 @@ function getFilteredBaleHistory() {
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
   const shift = $("dashFilterShift")?.value || "all";
+<<<<<<< Updated upstream
   const inferShiftFromIso = (isoStr) => {
     if (!isoStr) return "";
     const d = new Date(isoStr);
@@ -2074,14 +2133,20 @@ function getFilteredBaleHistory() {
     if (hh >= 16 && hh < 24) return "Shift 2";
     return "Shift 3";
   };
+=======
+>>>>>>> Stashed changes
   return (state.baleHistory || []).filter((b) => {
     if (dFrom && b.tanggal < dFrom) return false;
     if (dTo && b.tanggal > dTo) return false;
     if (line !== "all" && String(b.line || "1") !== line) return false;
+<<<<<<< Updated upstream
     if (shift !== "all") {
       const bShift = String(b.shift || "").trim() || inferShiftFromIso(b.updated_at);
       if (bShift !== shift) return false;
     }
+=======
+    if (shift !== "all" && String(b.shift || "Shift 1") !== shift) return false;
+>>>>>>> Stashed changes
     return true;
   });
 }
@@ -2090,7 +2155,7 @@ function renderDashBaleTable(baleRows) {
   const tbody = $("dashBaleBody");
   if (!tbody) return;
   if (!baleRows || baleRows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">Belum ada catatan produksi Bale RDF pada rentang waktu ini.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Belum ada catatan produksi Bale RDF pada rentang waktu ini.</td></tr>`;
     return;
   }
   tbody.innerHTML = baleRows
@@ -2102,6 +2167,7 @@ function renderDashBaleTable(baleRows) {
         <tr>
           <td class="mono">${escapeHtml(b.tanggal)}</td>
           <td>Line ${escapeHtml(b.line || "1")}</td>
+          <td>${escapeHtml(b.shift || "Shift 1")}</td>
           <td class="mono"><strong>${Number(b.total_bale) || 0} Bale</strong></td>
           <td class="mono">${escapeHtml(updTime)}</td>
           <td>${escapeHtml(b.updated_by || "-")}</td>
@@ -2135,24 +2201,58 @@ document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
 $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const rows = getDashFilteredLogs();
   const periodText = $("dashPeriodLabel")?.textContent || "Periode: -";
-  let totalMin = 0;
+  const fLine = $("dashFilterLine")?.value || "all";
+  const fShift = $("dashFilterShift")?.value || "all";
+  const fProg = $("dashFilterProgress")?.value || "all";
+  const fDur = $("dashFilterMinDuration")?.value || "all";
+  const fImpact = $("dashFilterImpact")?.value || "all";
+
+  const filterTags = [
+    fLine !== "all" ? `Line ${fLine}` : "Semua Line",
+    fShift !== "all" ? fShift : "Semua Shift",
+    fProg !== "all" ? (fProg === "open" ? "Open" : "Resolved") : null,
+    fDur === "gte15" ? "Durasi ≥ 15 mnt" : null,
+    fImpact === "prod" ? "Hambat Produksi" : fImpact === "local" ? "Lokal Alat" : null,
+  ].filter(Boolean);
+
   let openCount = 0;
   const itemLines = rows.map((l, idx) => {
     const { minutes, isLive } = getEffectiveDurationMinutes(l);
-    totalMin += minutes;
     if (isLive) openCount++;
     const statusTag = isLive ? "OPEN" : "RESOLVED";
     const mulai = `${l.tanggal_problem_masuk} ${l.jam_problem_masuk}`;
     const berakhir = isLive ? "Belum selesai" : `${l.tanggal_problem_selesai} ${l.jam_problem_selesai}`;
-    return `${idx + 1}. [Line ${l.line}] *${l.kode}* (${l.nama_equipment})\n   • Problem: ${l.deskripsi_kendala}\n   • Waktu: ${mulai} s/d ${berakhir}\n   • Durasi: ${formatDuration(minutes)}${isLive ? " (berjalan)" : ""} [${statusTag}]`;
+    const impactTag = l.menghambat_produksi === true ? "Hambat Produksi" : "Lokal Alat";
+    return `${idx + 1}. [Line ${l.line}] *${l.kode}* (${l.nama_equipment})\n   • Problem: ${l.deskripsi_kendala}\n   • Waktu: ${mulai} s/d ${berakhir}\n   • Durasi: ${formatDuration(minutes)}${isLive ? " (berjalan)" : ""} [${statusTag} | ${impactTag}]`;
   });
+
+  const totalMin = fImpact === "all"
+    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true))
+    : calcMergedDowntimeMinutes(rows);
 
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
   const prodRows = getFilteredProdSessions();
+<<<<<<< Updated upstream
   const prodShift = $("dashFilterShift")?.value || "all";
   const prodGrossMin = prodRows.reduce((acc, s) => acc + (prodShift !== "all" ? getShiftOverlapMinutes(s, prodShift) : getProdSessionMinutes(s).minutes), 0);
   const prodNetMin = Math.max(0, prodGrossMin - totalMin);
+=======
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const allProdDowntimeMin = calcMergedDowntimeMinutes(
+    state.logs.filter((l) => {
+      if (l.menghambat_produksi !== true) return false;
+      if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
+      if (dTo && l.tanggal_problem_masuk > dTo) return false;
+      if (fLine !== "all" && String(l.line) !== fLine) return false;
+      if (fShift !== "all" && String(l.shift || "") !== fShift) return false;
+      return true;
+    })
+  );
+  const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
+>>>>>>> Stashed changes
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
 
   const activeFilters = [];
@@ -2170,7 +2270,11 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
     periodText,
+<<<<<<< Updated upstream
     activeFilters.length > 0 ? `Filter: ${activeFilters.join(" | ")}` : null,
+=======
+    `Filter: ${filterTags.join(" | ")}`,
+>>>>>>> Stashed changes
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
     `Total Waktu Keseluruhan (Akumulasi): *${formatDuration(rawTotalMin)}*`,
@@ -2498,13 +2602,22 @@ function renderBaleCounter() {
   if ($("balePerLineList")) {
     const lines = getUniqueLines(true);
     const displayLines = lines.length > 0 ? lines : ["1", "2", "3"];
-    const byLine = new Map(todayRows.map((r) => [String(r.line || "1"), Number(r.total_bale) || 0]));
+    const byLine = new Map();
     todayRows.forEach((r) => {
       const k = String(r.line || "1");
       if (!displayLines.includes(k)) displayLines.push(k);
+      if (!byLine.has(k)) byLine.set(k, { total: 0, s1: 0, s2: 0 });
+      const entry = byLine.get(k);
+      const val = Number(r.total_bale) || 0;
+      entry.total += val;
+      if (String(r.shift || "Shift 1") === "Shift 2") entry.s2 += val;
+      else entry.s1 += val;
     });
     $("balePerLineList").innerHTML = displayLines
-      .map((l) => `<span class="bale-line-pill">Line ${escapeHtml(l)}: <strong>${byLine.get(String(l)) ?? 0}</strong></span>`)
+      .map((l) => {
+        const d = byLine.get(String(l)) || { total: 0, s1: 0, s2: 0 };
+        return `<span class="bale-line-pill">Line ${escapeHtml(l)}: <strong>${d.total}</strong> <span class="muted">(S1: ${d.s1} | S2: ${d.s2})</span></span>`;
+      })
       .join("");
   }
 
@@ -2518,7 +2631,7 @@ function renderBaleCounter() {
         minute: "2-digit",
       });
       const byPart = latest.updated_by ? ` oleh ${latest.updated_by}` : "";
-      $("baleLastUpdated").textContent = `Update terakhir Line ${latest.line || "1"} jam ${timePart}${byPart}`;
+      $("baleLastUpdated").textContent = `Update terakhir Line ${latest.line || "1"} (${latest.shift || "Shift 1"}) jam ${timePart}${byPart}`;
     } else {
       $("baleLastUpdated").textContent = "Belum ada update hari ini";
     }
@@ -2554,11 +2667,12 @@ async function incrementBaleCounter(delta) {
   }
   const todayStr = getLocalDateStr();
   const selectedLine = $("baleLineSelect")?.value || "1";
+  const selectedShift = $("baleShiftSelect")?.value || "Shift 1";
   const actor = state.currentUser.full_name || state.currentUser.username || "";
   try {
-    // Ambil nilai terbaru hari ini untuk line terpilih agar tidak menimpa update teknisi lain
+    // Ambil nilai terbaru hari ini untuk line & shift terpilih agar tidak menimpa update teknisi lain
     const existing = await supabaseRest(
-      `bale_daily_counters?tanggal=eq.${todayStr}&line=eq.${encodeURIComponent(selectedLine)}&select=*`
+      `bale_daily_counters?tanggal=eq.${todayStr}&line=eq.${encodeURIComponent(selectedLine)}&shift=eq.${encodeURIComponent(selectedShift)}&select=*`
     );
     const currentTotal = existing && existing.length > 0 ? Number(existing[0].total_bale) || 0 : 0;
     const newTotal = currentTotal + addVal;
@@ -2569,6 +2683,7 @@ async function incrementBaleCounter(delta) {
       body: JSON.stringify({
         tanggal: todayStr,
         line: selectedLine,
+        shift: selectedShift,
         total_bale: newTotal,
         updated_at: new Date().toISOString(),
         updated_by: actor,
@@ -2577,18 +2692,19 @@ async function incrementBaleCounter(delta) {
     const saved = rows && rows[0] ? rows[0] : {
       tanggal: todayStr,
       line: selectedLine,
+      shift: selectedShift,
       total_bale: newTotal,
       updated_at: new Date().toISOString(),
       updated_by: actor,
     };
     const hIdx = state.baleHistory.findIndex(
-      (r) => r.tanggal === todayStr && String(r.line || "1") === String(selectedLine)
+      (r) => r.tanggal === todayStr && String(r.line || "1") === String(selectedLine) && String(r.shift || "Shift 1") === String(selectedShift)
     );
     if (hIdx !== -1) state.baleHistory[hIdx] = saved;
     else state.baleHistory.unshift(saved);
     renderBaleCounter();
     if (canViewDashboard()) renderAdminDashboard();
-    showToast(`+${addVal} Bale Line ${selectedLine} (Total Line ${selectedLine}: ${saved.total_bale})`);
+    showToast(`+${addVal} Bale Line ${selectedLine} (${selectedShift}) — Total: ${saved.total_bale}`);
   } catch (err) {
     showToast("Gagal update Bale: " + err.message);
   }
@@ -2701,9 +2817,9 @@ function renderProdWidget() {
   const todayStr = getLocalDateStr();
   const todaySessions = (state.prodSessions || []).filter((s) => s.tanggal === todayStr);
   const todayGross = todaySessions.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
-  const todayProdDowntime = (state.logs || [])
-    .filter((l) => l.tanggal_problem_masuk === todayStr && l.menghambat_produksi === true)
-    .reduce((acc, l) => acc + getEffectiveDurationMinutes(l).minutes, 0);
+  const todayProdDowntime = calcMergedDowntimeMinutes(
+    (state.logs || []).filter((l) => l.tanggal_problem_masuk === todayStr && l.menghambat_produksi === true)
+  );
   const todayNet = Math.max(0, todayGross - todayProdDowntime);
 
   if ($("prodTodayDate")) $("prodTodayDate").textContent = todayStr;
@@ -2945,6 +3061,10 @@ async function loadScadaOutputBall(forceRefresh = false) {
 
 $("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
 
+<<<<<<< Updated upstream
+=======
+// Auto-refresh SCADA Output Ball setiap 1 menit
+>>>>>>> Stashed changes
 setInterval(() => {
   if (state.currentUser) {
     loadScadaOutputBall(false);
