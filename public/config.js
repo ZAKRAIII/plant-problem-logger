@@ -9,7 +9,7 @@ window.APP_CONFIG = {
   SUPABASE_URL: "https://mzczuofvngnvcafubhdh.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_EyxeticMeak-YvYrscCKGw_ifZRncMW",
   SUPABASE_BUCKET: "plant-media",
-  SCADA_API_URL: "",
+  SCADA_API_URL: "https://woods-blacks-rice-platinum.trycloudflare.com",
 
   CATEGORIES: ["elektrikal", "mekanikal", "material", "preparation", "Maint. Day", "Start Feeding"],
   STATUSES: ["critical", "moderate"],
