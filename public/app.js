@@ -2025,6 +2025,7 @@ function renderAdminDashboard() {
   const allProdDowntimeMin = getMergedDowntimeMinutes(
     state.logs.filter((l) => {
       if (l.menghambat_produksi !== true) return false;
+      if (String(l.line || "").toLowerCase() === "residu") return false;
       if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
       if (dTo && l.tanggal_problem_masuk > dTo) return false;
       if (lineFilter !== "all" && String(l.line) !== lineFilter) return false;
@@ -2214,8 +2215,8 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   });
 
   const totalMin = fImpact === "all"
-    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true))
-    : calcMergedDowntimeMinutes(rows);
+    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true && String(l.line || "").toLowerCase() !== "residu"))
+    : calcMergedDowntimeMinutes(rows.filter((l) => String(l.line || "").toLowerCase() !== "residu"));
 
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
