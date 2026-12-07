@@ -2201,8 +2201,10 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   ].filter(Boolean);
 
   let openCount = 0;
+  let rawTotalMin = 0;
   const itemLines = rows.map((l, idx) => {
     const { minutes, isLive } = getEffectiveDurationMinutes(l);
+    rawTotalMin += minutes;
     if (isLive) openCount++;
     const statusTag = isLive ? "OPEN" : "RESOLVED";
     const mulai = `${l.tanggal_problem_masuk} ${l.jam_problem_masuk}`;
@@ -2245,13 +2247,18 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
     `Waktu Produksi Efektif: *${formatDuration(prodNetMin)}* (Bruto: ${formatDuration(prodGrossMin)}${availPct !== null ? `, Avail: ${availPct}%` : ""})`,
     `--------------------------------`,
     rows.length > 0 ? itemLines.join("\n") : "_Tidak ada kendala tercatat._",
-  ].join("\n");
+  ].filter((x) => x !== null).join("\n");
 
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast("Ringkasan Report Dashboard disalin untuk WhatsApp!");
-  } catch {
-    showToast("Gagal menyalin ke clipboard.");
+  if ($("waReportText") && $("waModal")) {
+    $("waReportText").value = text;
+    $("waModal").classList.remove("hidden");
+  } else {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Ringkasan Report Dashboard disalin untuk WhatsApp!");
+    } catch {
+      showToast("Gagal menyalin ke clipboard.");
+    }
   }
 });
 
