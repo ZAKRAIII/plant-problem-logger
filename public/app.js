@@ -2249,9 +2249,10 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
     rows.length > 0 ? itemLines.join("\n") : "_Tidak ada kendala tercatat._",
   ].filter((x) => x !== null).join("\n");
 
-  if ($("waReportText") && $("waModal")) {
+  if ($("waReportText") && $("waReportModal")) {
     $("waReportText").value = text;
-    $("waModal").classList.remove("hidden");
+    if ($("waLogIdLabel")) $("waLogIdLabel").textContent = "Dashboard";
+    $("waReportModal").classList.remove("hidden");
   } else {
     try {
       await navigator.clipboard.writeText(text);
