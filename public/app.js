@@ -3018,6 +3018,60 @@ async function loadScadaOutputBall(forceRefresh = false) {
         `<span class="bale-line-pill">Line 2: <strong>${line2 ?? "-"}</strong></span>`,
         `<span class="bale-line-pill">Line 3: <strong>${line3 ?? "-"}</strong></span>`,
       ].join("");
+
+      const isScadaGlitch = Number(line1) > 0 && Number(line1) === Number(line2) && Number(line2) === Number(line3);
+      if (!isScadaGlitch && isSupabaseMode() && state.currentUser && state.currentUser.role !== "guest") {
+        const todayStr = getLocalDateStr();
+        const hh = new Date().getHours();
+        const curShift = hh >= 8 && hh < 16 ? "Shift 1" : hh >= 16 ? "Shift 2" : "Shift 3";
+        const linePairs = [["1", line1], ["2", line2], ["3", line3]];
+        for (const [ln, rawVal] of linePairs) {
+          if (!isScadaAutoBaleEnabled(ln)) continue;
+          const scadaVal = Number(rawVal);
+          if (!Number.isFinite(scadaVal) || scadaVal <= 0) continue;
+          const existing = (state.baleHistory || []).find(
+            (r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
+          );
+          const curVal = existing ? Number(existing.total_bale) || 0 : 0;
+          if (curVal > 0 && scadaVal - curVal > 1) {
+            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${scadaVal} (naik > 1)`);
+            continue;
+          }
+          if (scadaVal > curVal) {
+            try {
+              const rows = await supabaseRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
+                method: "POST",
+                headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+                body: JSON.stringify({
+                  tanggal: todayStr,
+                  line: ln,
+                  shift: curShift,
+                  total_bale: scadaVal,
+                  updated_at: new Date().toISOString(),
+                  updated_by: "SCADA Auto",
+                }),
+              });
+              const saved = rows && rows[0] ? rows[0] : {
+                tanggal: todayStr,
+                line: ln,
+                shift: curShift,
+                total_bale: scadaVal,
+                updated_at: new Date().toISOString(),
+                updated_by: "SCADA Auto",
+              };
+              const hIdx = state.baleHistory.findIndex(
+                (r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
+              );
+              if (hIdx !== -1) state.baleHistory[hIdx] = saved;
+              else state.baleHistory.unshift(saved);
+              renderBaleCounter();
+              if (canViewDashboard()) renderAdminDashboard();
+            } catch (syncErr) {
+              console.warn("SCADA auto-sync bale error:", syncErr.message);
+            }
+          }
+        }
+      }
     }
     const upd = json.data.updatedAt
       ? new Date(json.data.updatedAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" })
@@ -3033,8 +3087,34 @@ async function loadScadaOutputBall(forceRefresh = false) {
   }
 }
 
+function isScadaAutoBaleEnabled(line = "1") {
+  return localStorage.getItem(`scada_auto_bale_${line}`) !== "false";
+}
+
+function renderScadaAutoBaleBtn() {
+  [["1", "scadaAutoBaleL1Btn"], ["2", "scadaAutoBaleL2Btn"], ["3", "scadaAutoBaleL3Btn"]].forEach(([ln, id]) => {
+    const btn = $(id);
+    if (!btn) return;
+    const on = isScadaAutoBaleEnabled(ln);
+    btn.textContent = `Auto L${ln}: ${on ? "ON" : "OFF"}`;
+    btn.classList.toggle("btn-primary", on);
+    btn.classList.toggle("btn-ghost", !on);
+  });
+}
+
+[["1", "scadaAutoBaleL1Btn"], ["2", "scadaAutoBaleL2Btn"], ["3", "scadaAutoBaleL3Btn"]].forEach(([ln, id]) => {
+  $(id)?.addEventListener("click", () => {
+    if (!isAdmin()) return;
+    const next = !isScadaAutoBaleEnabled(ln);
+    localStorage.setItem(`scada_auto_bale_${ln}`, next ? "true" : "false");
+    renderScadaAutoBaleBtn();
+    showToast(`Auto Bale Line ${ln}: ${next ? "ON" : "OFF (Manual)"}`);
+  });
+});
+
 $("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
 
+// Auto-refresh SCADA Output Ball setiap 1 menit
 // Auto-refresh SCADA Output Ball setiap 1 menit
 setInterval(() => {
   if (state.currentUser) {
@@ -3067,6 +3147,7 @@ async function loadAppData() {
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
     await Promise.all([loadBaleCounter(), loadProdSessions()]);
+    renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
     renderAll();
     maybeShowTutorial();
@@ -3087,5 +3168,64 @@ async function init() {
 
   await loadAppData();
 }
+
+// ============================================================
+// IMPACT TOGGLE (LOKAL vs STOP PRODUKSI) + SMART DEFAULTS
+// ============================================================
+function syncImpactToggle(prefix) {
+  const cb = $(`${prefix}MenghambatProduksi`);
+  const wrap = $(`${prefix}ImpactToggle`);
+  const lineEl = $(`${prefix}Line`);
+  const hintEl = $(`${prefix}ImpactHint`);
+  if (!cb || !wrap) return;
+
+  const isResidu = String(lineEl?.value || "").toLowerCase() === "residu";
+  if (isResidu) cb.checked = false;
+
+  const prodBtn = wrap.querySelector('[data-impact="prod"]');
+  const localBtn = wrap.querySelector('[data-impact="local"]');
+  if (prodBtn) {
+    prodBtn.disabled = isResidu;
+    prodBtn.classList.toggle("active", !isResidu && cb.checked);
+  }
+  if (localBtn) {
+    localBtn.classList.toggle("active", isResidu || !cb.checked);
+  }
+  if (hintEl) {
+    hintEl.textContent = isResidu
+      ? "Line Residu otomatis tercatat sebagai Masalah Lokal (tidak masuk downtime produksi)."
+      : "Pilih Stop Produksi hanya jika feeding/output bale terhenti.";
+  }
+}
+
+["f", "e"].forEach((prefix) => {
+  const wrap = $(`${prefix}ImpactToggle`);
+  const cb = $(`${prefix}MenghambatProduksi`);
+  if (!wrap || !cb) return;
+  wrap.querySelectorAll(".impact-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      cb.checked = btn.dataset.impact === "prod";
+      syncImpactToggle(prefix);
+    });
+  });
+  $(`${prefix}Line`)?.addEventListener("change", () => syncImpactToggle(prefix));
+});
+
+$("fKategori")?.addEventListener("change", () => {
+  const kat = String($("fKategori")?.value || "").toLowerCase();
+  if (kat === "start feeding" || kat === "preparation") {
+    if ($("fMenghambatProduksi")) $("fMenghambatProduksi").checked = false;
+    syncImpactToggle("f");
+  }
+});
+
+$("fDeskripsi")?.addEventListener("input", () => {
+  const txt = String($("fDeskripsi")?.value || "").toLowerCase();
+  if ((txt.includes("stop feeding") || txt.includes("stop produksi")) && String($("fLine")?.value || "").toLowerCase() !== "residu") {
+    if ($("fMenghambatProduksi")) $("fMenghambatProduksi").checked = true;
+    syncImpactToggle("f");
+  }
+});
 
 init();

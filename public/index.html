@@ -128,6 +128,9 @@
             <div id="scadaPerLineList" class="bale-line-badges"></div>
           </div>
           <div class="bale-controls">
+            <button type="button" id="scadaAutoBaleL1Btn" class="btn btn-primary btn-sm admin-only hidden">Auto L1: ON</button>
+            <button type="button" id="scadaAutoBaleL2Btn" class="btn btn-primary btn-sm admin-only hidden">Auto L2: ON</button>
+            <button type="button" id="scadaAutoBaleL3Btn" class="btn btn-primary btn-sm admin-only hidden">Auto L3: ON</button>
             <button type="button" id="scadaRefreshBtn" class="btn btn-secondary btn-sm">Refresh SCADA</button>
           </div>
         </div>
@@ -222,11 +225,14 @@
             <input type="text" id="fDeskripsiCatatan" placeholder="Catatan tambahan (opsional, misal: sisi kiri / area X)" style="margin-top:6px;" />
           </div>
 
-          <div class="field checkbox-field" style="align-self:center;">
-            <label>
-              <input type="checkbox" id="fMenghambatProduksi" />
-              Menghambat Produksi (hitung ke Total Downtime)
-            </label>
+          <div class="field field-span-2">
+            <label>Dampak ke Produksi</label>
+            <input type="checkbox" id="fMenghambatProduksi" class="hidden" />
+            <div class="impact-toggle" id="fImpactToggle">
+              <button type="button" class="impact-btn active" data-impact="local">🟡 Masalah Lokal (Non-Downtime)</button>
+              <button type="button" class="impact-btn" data-impact="prod">🔴 Hambat / Stop Produksi (Downtime)</button>
+            </div>
+            <small class="muted" id="fImpactHint">Pilih Stop Produksi hanya jika feeding/output bale terhenti.</small>
           </div>
 
           <div class="field">
@@ -424,7 +430,7 @@
           <strong class="kpi-value" id="dashKpiOpen">0</strong>
         </div>
         <div class="kpi-card kpi-critical">
-          <span class="kpi-label">Total Durasi Downtime</span>
+          <span class="kpi-label">Total Downtime (Hambat Produksi)</span>
           <strong class="kpi-value" id="dashKpiDowntime">0 mnt</strong>
         </div>
         <div class="kpi-card">
@@ -800,11 +806,14 @@
             <input type="text" id="eDeskripsiCatatan" placeholder="Catatan tambahan (opsional)" style="margin-top:6px;" />
           </div>
 
-          <div class="field field-span-3 checkbox-field">
-            <label>
-              <input type="checkbox" id="eMenghambatProduksi" />
-              Menghambat Produksi (hitung ke Total Downtime Plant)
-            </label>
+          <div class="field field-span-3">
+            <label>Dampak ke Produksi</label>
+            <input type="checkbox" id="eMenghambatProduksi" class="hidden" />
+            <div class="impact-toggle" id="eImpactToggle">
+              <button type="button" class="impact-btn active" data-impact="local">🟡 Masalah Lokal (Non-Downtime)</button>
+              <button type="button" class="impact-btn" data-impact="prod">🔴 Hambat / Stop Produksi (Downtime)</button>
+            </div>
+            <small class="muted" id="eImpactHint">Pilih Stop Produksi hanya jika feeding/output bale terhenti.</small>
           </div>
 
           <div class="field">

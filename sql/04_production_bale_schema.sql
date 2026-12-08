@@ -1,3 +1,4 @@
+
 -- ============================================================
 -- 04_production_bale_schema.sql
 -- Jalankan di Supabase SQL Editor
