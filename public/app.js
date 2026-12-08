@@ -3018,6 +3018,56 @@ async function loadScadaOutputBall(forceRefresh = false) {
         `<span class="bale-line-pill">Line 2: <strong>${line2 ?? "-"}</strong></span>`,
         `<span class="bale-line-pill">Line 3: <strong>${line3 ?? "-"}</strong></span>`,
       ].join("");
+
+      const isScadaGlitch = Number(line1) > 0 && Number(line1) === Number(line2) && Number(line2) === Number(line3);
+      if (!isScadaGlitch && isSupabaseMode() && state.currentUser && state.currentUser.role !== "guest") {
+        const todayStr = getLocalDateStr();
+        const hh = new Date().getHours();
+        const curShift = hh >= 8 && hh < 16 ? "Shift 1" : hh >= 16 ? "Shift 2" : "Shift 3";
+        const linePairs = [["1", line1], ["2", line2], ["3", line3]];
+        for (const [ln, rawVal] of linePairs) {
+          if (!isScadaAutoBaleEnabled(ln)) continue;
+          const scadaVal = Number(rawVal);
+          if (!Number.isFinite(scadaVal) || scadaVal <= 0) continue;
+          const existing = (state.baleHistory || []).find(
+            (r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
+          );
+          const curVal = existing ? Number(existing.total_bale) || 0 : 0;
+          if (scadaVal > curVal) {
+            try {
+              const rows = await supabaseRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
+                method: "POST",
+                headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+                body: JSON.stringify({
+                  tanggal: todayStr,
+                  line: ln,
+                  shift: curShift,
+                  total_bale: scadaVal,
+                  updated_at: new Date().toISOString(),
+                  updated_by: "SCADA Auto",
+                }),
+              });
+              const saved = rows && rows[0] ? rows[0] : {
+                tanggal: todayStr,
+                line: ln,
+                shift: curShift,
+                total_bale: scadaVal,
+                updated_at: new Date().toISOString(),
+                updated_by: "SCADA Auto",
+              };
+              const hIdx = state.baleHistory.findIndex(
+                (r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
+              );
+              if (hIdx !== -1) state.baleHistory[hIdx] = saved;
+              else state.baleHistory.unshift(saved);
+              renderBaleCounter();
+              if (canViewDashboard()) renderAdminDashboard();
+            } catch (syncErr) {
+              console.warn("SCADA auto-sync bale error:", syncErr.message);
+            }
+          }
+        }
+      }
     }
     const upd = json.data.updatedAt
       ? new Date(json.data.updatedAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" })
@@ -3033,8 +3083,34 @@ async function loadScadaOutputBall(forceRefresh = false) {
   }
 }
 
+function isScadaAutoBaleEnabled(line = "1") {
+  return localStorage.getItem(`scada_auto_bale_${line}`) !== "false";
+}
+
+function renderScadaAutoBaleBtn() {
+  [["1", "scadaAutoBaleL1Btn"], ["2", "scadaAutoBaleL2Btn"], ["3", "scadaAutoBaleL3Btn"]].forEach(([ln, id]) => {
+    const btn = $(id);
+    if (!btn) return;
+    const on = isScadaAutoBaleEnabled(ln);
+    btn.textContent = `Auto L${ln}: ${on ? "ON" : "OFF"}`;
+    btn.classList.toggle("btn-primary", on);
+    btn.classList.toggle("btn-ghost", !on);
+  });
+}
+
+[["1", "scadaAutoBaleL1Btn"], ["2", "scadaAutoBaleL2Btn"], ["3", "scadaAutoBaleL3Btn"]].forEach(([ln, id]) => {
+  $(id)?.addEventListener("click", () => {
+    if (!isAdmin()) return;
+    const next = !isScadaAutoBaleEnabled(ln);
+    localStorage.setItem(`scada_auto_bale_${ln}`, next ? "true" : "false");
+    renderScadaAutoBaleBtn();
+    showToast(`Auto Bale Line ${ln}: ${next ? "ON" : "OFF (Manual)"}`);
+  });
+});
+
 $("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
 
+// Auto-refresh SCADA Output Ball setiap 1 menit
 // Auto-refresh SCADA Output Ball setiap 1 menit
 setInterval(() => {
   if (state.currentUser) {
@@ -3067,6 +3143,7 @@ async function loadAppData() {
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
     await Promise.all([loadBaleCounter(), loadProdSessions()]);
+    renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
     renderAll();
     maybeShowTutorial();

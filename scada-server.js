@@ -121,6 +121,12 @@ async function scrapeOutputBall() {
 
     console.log("[SCADA] Monitoring SCADA parsed:", { outputBall, line1, line2, line3 });
 
+    if (line1 !== null && line1 > 0 && line1 === line2 && line2 === line3) {
+      console.warn("[SCADA] Glitch terdeteksi (semua line bernilai sama:", line1, ") — memakai data sebelumnya.");
+      if (scadaCache.data) return scadaCache.data;
+      throw new Error(`Glitch SCADA: semua line bernilai sama (${line1})`);
+    }
+
     if (outputBall === null || Number.isNaN(outputBall)) {
       throw new Error("Angka OUTPUT BALL tidak ditemukan di halaman Monitoring SCADA.");
     }
