@@ -3033,6 +3033,10 @@ async function loadScadaOutputBall(forceRefresh = false) {
             (r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
           );
           const curVal = existing ? Number(existing.total_bale) || 0 : 0;
+          if (curVal > 0 && scadaVal - curVal > 1) {
+            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${scadaVal} (naik > 1)`);
+            continue;
+          }
           if (scadaVal > curVal) {
             try {
               const rows = await supabaseRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
@@ -3164,5 +3168,64 @@ async function init() {
 
   await loadAppData();
 }
+
+// ============================================================
+// IMPACT TOGGLE (LOKAL vs STOP PRODUKSI) + SMART DEFAULTS
+// ============================================================
+function syncImpactToggle(prefix) {
+  const cb = $(`${prefix}MenghambatProduksi`);
+  const wrap = $(`${prefix}ImpactToggle`);
+  const lineEl = $(`${prefix}Line`);
+  const hintEl = $(`${prefix}ImpactHint`);
+  if (!cb || !wrap) return;
+
+  const isResidu = String(lineEl?.value || "").toLowerCase() === "residu";
+  if (isResidu) cb.checked = false;
+
+  const prodBtn = wrap.querySelector('[data-impact="prod"]');
+  const localBtn = wrap.querySelector('[data-impact="local"]');
+  if (prodBtn) {
+    prodBtn.disabled = isResidu;
+    prodBtn.classList.toggle("active", !isResidu && cb.checked);
+  }
+  if (localBtn) {
+    localBtn.classList.toggle("active", isResidu || !cb.checked);
+  }
+  if (hintEl) {
+    hintEl.textContent = isResidu
+      ? "Line Residu otomatis tercatat sebagai Masalah Lokal (tidak masuk downtime produksi)."
+      : "Pilih Stop Produksi hanya jika feeding/output bale terhenti.";
+  }
+}
+
+["f", "e"].forEach((prefix) => {
+  const wrap = $(`${prefix}ImpactToggle`);
+  const cb = $(`${prefix}MenghambatProduksi`);
+  if (!wrap || !cb) return;
+  wrap.querySelectorAll(".impact-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      cb.checked = btn.dataset.impact === "prod";
+      syncImpactToggle(prefix);
+    });
+  });
+  $(`${prefix}Line`)?.addEventListener("change", () => syncImpactToggle(prefix));
+});
+
+$("fKategori")?.addEventListener("change", () => {
+  const kat = String($("fKategori")?.value || "").toLowerCase();
+  if (kat === "start feeding" || kat === "preparation") {
+    if ($("fMenghambatProduksi")) $("fMenghambatProduksi").checked = false;
+    syncImpactToggle("f");
+  }
+});
+
+$("fDeskripsi")?.addEventListener("input", () => {
+  const txt = String($("fDeskripsi")?.value || "").toLowerCase();
+  if ((txt.includes("stop feeding") || txt.includes("stop produksi")) && String($("fLine")?.value || "").toLowerCase() !== "residu") {
+    if ($("fMenghambatProduksi")) $("fMenghambatProduksi").checked = true;
+    syncImpactToggle("f");
+  }
+});
 
 init();
