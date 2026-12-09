@@ -1683,8 +1683,9 @@ window.openWaReportModal = function (id) {
     listEl.innerHTML = allMedia
       .map((item, idx) => {
         const isVid = isVideoFile(item);
+        const viewUrl = getMediaViewerUrl(item.url, isVid ? "video" : "image");
         const preview = isVid
-          ? `<div class="wa-media-thumb" style="display:flex;align-items:center;justify-content:center;font-size:28px;">🎬 Video</div>`
+          ? `<video class="wa-media-thumb" src="${escapeHtml(item.url)}" controls preload="metadata" playsinline></video>`
           : `<img class="wa-media-thumb" src="${escapeHtml(item.url)}" alt="${escapeHtml(item.name)}" />`;
         const actionBtn = isVid
           ? `<button type="button" class="btn btn-secondary btn-sm" data-copy-link="${idx}">Salin Link</button>`
@@ -1695,7 +1696,7 @@ window.openWaReportModal = function (id) {
             <div class="wa-media-meta" title="${escapeHtml(item.name)}">[${item.stage}] ${escapeHtml(item.name)}</div>
             <div class="wa-media-btns">
               ${actionBtn}
-              <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Buka</a>
+              <a href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Buka</a>
             </div>
           </div>
         `;
@@ -3228,4 +3229,31 @@ $("fDeskripsi")?.addEventListener("input", () => {
   }
 });
 
-init();
+function getMediaViewerUrl(rawUrl, type = "image") {
+  if (!rawUrl) return "";
+  return `${window.location.origin}${window.location.pathname}?view=${encodeURIComponent(rawUrl)}&type=${encodeURIComponent(type)}`;
+}
+
+function renderStandaloneMediaViewer() {
+  const params = new URLSearchParams(window.location.search);
+  const viewUrl = params.get("view");
+  if (!viewUrl) return false;
+  const type = params.get("type") || "image";
+  const isVid = type === "video" || /\.(mp4|webm|mov|ogg)(\?|$)/i.test(viewUrl);
+  document.body.innerHTML = `
+    <div style="min-height:100vh;background:#0f172a;color:#f8fafc;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:16px;font-family:system-ui,sans-serif;">
+      ${isVid
+        ? `<video src="${escapeHtml(viewUrl)}" controls autoplay playsinline style="max-width:100%;max-height:80vh;border-radius:10px;background:#000;"></video>`
+        : `<img src="${escapeHtml(viewUrl)}" alt="Lampiran" style="max-width:100%;max-height:80vh;border-radius:10px;object-fit:contain;" />`
+      }
+      <div style="display:flex;gap:12px;flex-wrap:wrap;">
+        <a href="${escapeHtml(viewUrl)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:none;font-size:14px;">Buka File Asli ↗</a>
+      </div>
+    </div>
+  `;
+  return true;
+}
+
+if (!renderStandaloneMediaViewer()) {
+  init();
+}
