@@ -423,32 +423,32 @@
       <!-- KPI Periode Terfilter -->
       <div class="kpi-grid">
         <div class="kpi-card">
-          <span class="kpi-label">Total Problem</span>
+          <span class="kpi-label">Total Problem <span class="info-tip" data-tip="Jumlah seluruh laporan kendala mesin sesuai filter aktif">i</span></span>
           <strong class="kpi-value" id="dashKpiTotal">0</strong>
         </div>
         <div class="kpi-card kpi-open">
-          <span class="kpi-label">Masih Open</span>
+          <span class="kpi-label">Masih Open <span class="info-tip" data-tip="Jumlah kendala yang belum memiliki waktu selesai (masih berjalan)">i</span></span>
           <strong class="kpi-value" id="dashKpiOpen">0</strong>
         </div>
         <div class="kpi-card kpi-critical">
-          <span class="kpi-label">Total Downtime (Hambat Produksi)</span>
+          <span class="kpi-label">Total Downtime (Hambat Produksi) <span class="info-tip" data-tip="Total waktu henti bersih per Line yang menghambat produksi (kendala overlap digabung agar tidak terhitung ganda)">i</span></span>
           <strong class="kpi-value" id="dashKpiDowntime">0 mnt</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Rata-rata Durasi</span>
+          <span class="kpi-label">Rata-rata Durasi <span class="info-tip" data-tip="Rata-rata durasi per kejadian kendala (Total Downtime dibagi jumlah problem)">i</span></span>
           <strong class="kpi-value" id="dashKpiAvg">0 mnt</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Total Bale RDF</span>
+          <span class="kpi-label">Total Bale RDF <span class="info-tip" data-tip="Akumulasi output bale dari counter harian pada periode filter aktif">i</span></span>
           <strong class="kpi-value" id="dashKpiBale">0 Bale</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Waktu Produksi Efektif</span>
+          <span class="kpi-label">Waktu Produksi Efektif <span class="info-tip" data-tip="Total jam produksi gross dikurangi downtime yang menghambat produksi">i</span></span>
           <strong class="kpi-value" id="dashKpiProdNet">0 mnt</strong>
           <span class="muted" style="font-size:11px;">Bruto: <span id="dashKpiProdGross">0 mnt</span></span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Availability / Produktivitas</span>
+          <span class="kpi-label">Availability / Produktivitas <span class="info-tip" data-tip="Persentase waktu produksi efektif terhadap total jam produksi gross dan rata-rata bale per jam">i</span></span>
           <strong class="kpi-value" id="dashKpiAvail">-</strong>
           <span class="muted" style="font-size:11px;" id="dashKpiBaleRate">0 Bale/jam</span>
         </div>
@@ -465,27 +465,27 @@
         <div id="dashExecSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:12px 16px 0;"></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;padding:16px;">
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Top 5 Mesin Downtime Terlama (Menit)</h4>
+            <h4 style="margin:0 0 8px;font-size:14px;">Top 5 Mesin Downtime Terlama (Menit) <span class="info-tip" data-tip="5 mesin dengan akumulasi menit downtime terbesar pada filter aktif">i</span></h4>
             <div style="position:relative;height:240px;"><canvas id="chartTopEquip"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Distribusi Problem per Kategori</h4>
+            <h4 style="margin:0 0 8px;font-size:14px;">Distribusi Problem per Kategori <span class="info-tip" data-tip="Proporsi jumlah kejadian berdasarkan kategori (Mekanikal, Elektrikal, dll.)">i</span></h4>
             <div style="position:relative;height:240px;"><canvas id="chartByCategory"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime Harian (Menit)</h4>
+            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime Harian (Menit) <span class="info-tip" data-tip="Total menit downtime per tanggal secara kronologis">i</span></h4>
             <div style="position:relative;height:240px;"><canvas id="chartDailyTrend"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Total Produksi Bale per Line</h4>
+            <h4 style="margin:0 0 8px;font-size:14px;">Total Produksi Bale per Line <span class="info-tip" data-tip="Perbandingan total output bale yang dihasilkan masing-masing Line">i</span></h4>
             <div style="position:relative;height:240px;"><canvas id="chartBaleLine"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Perbandingan Downtime per Line (Menit)</h4>
+            <h4 style="margin:0 0 8px;font-size:14px;">Perbandingan Downtime per Line (Menit) <span class="info-tip" data-tip="Memisahkan porsi downtime Hambat Produksi (merah) vs Lokal Alat (abu-abu) di tiap Line">i</span></h4>
             <div style="position:relative;height:240px;"><canvas id="chartDowntimeCompare"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime vs Output Produksi (Bale)</h4>
+            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime vs Output Produksi (Bale) <span class="info-tip" data-tip="Grafik time-series harian yang menyandingkan output bale (batang) dengan total downtime (garis)">i</span></h4>
             <div style="position:relative;height:240px;"><canvas id="chartProdVsDowntime"></canvas></div>
           </div>
         </div>

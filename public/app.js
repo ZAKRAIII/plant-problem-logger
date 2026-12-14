@@ -1320,15 +1320,15 @@ function renderDashCharts() {
 
     execEl.innerHTML = `
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">MTTR (Rata-rata Perbaikan)</div>
+        <div class="muted" style="font-size:11px;">MTTR (Rata-rata Perbaikan) <span class="info-tip" data-tip="Mean Time To Repair: Total durasi problem Resolved dibagi jumlah problem Resolved">i</span></div>
         <div style="font-size:18px;font-weight:700;">${mttr > 0 ? formatDuration(mttr) : "-"}</div>
       </div>
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Availability Produksi</div>
+        <div class="muted" style="font-size:11px;">Availability Produksi <span class="info-tip" data-tip="(Total Jam Produksi - Downtime Hambat Produksi) / Total Jam Produksi x 100%">i</span></div>
         <div style="font-size:18px;font-weight:700;">${availability}</div>
       </div>
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Downtime Hambat Produksi</div>
+        <div class="muted" style="font-size:11px;">Downtime Hambat Produksi <span class="info-tip" data-tip="Total durasi kendala yang menghambat jalannya produksi (tidak termasuk Lokal Alat)">i</span></div>
         <div style="font-size:18px;font-weight:700;color:#ef4444;">${formatDuration(blockingMin)}</div>
       </div>
     `;
