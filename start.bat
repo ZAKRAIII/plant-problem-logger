@@ -31,27 +31,27 @@ if not exist "node_modules\playwright-core\index.js" (
 )
 
 :: 3. Check Ngrok
-set "NGROK_CMD=ngrok"
+set "NGROK_CMD="
 where ngrok >nul 2>&1
-if %errorlevel% neq 0 (
-    if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe" (
-        set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe"
-    ) else if exist "%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" (
-        set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
-    ) else if exist "C:\Users\cctv\AppData\Local\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" (
-        set "NGROK_CMD=C:\Users\cctv\AppData\Local\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
-    ) else (
-        echo Ngrok tidak ditemukan, mencoba install via winget...
-        where winget >nul 2>&1
-        if %errorlevel% equ 0 (
-            winget install -e --id Ngrok.Ngrok --accept-source-agreements --accept-package-agreements
-            if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe" (
-                set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe"
-            ) else if exist "%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" (
-                set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
-            )
-        ) else (
-            echo [WARNING] Ngrok tidak ditemukan dan winget tidak tersedia. Install ngrok secara manual jika butuh tunnel.
+if %errorlevel% equ 0 (
+    set "NGROK_CMD=ngrok"
+) else if exist "%LOCALAPPDATA%\ngrok\ngrok.exe" (
+    set "NGROK_CMD=%LOCALAPPDATA%\ngrok\ngrok.exe"
+) else if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe" (
+    set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe"
+) else if exist "%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" (
+    set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
+) else if exist "C:\Users\cctv\AppData\Local\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" (
+    set "NGROK_CMD=C:\Users\cctv\AppData\Local\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
+) else (
+    echo Ngrok tidak ditemukan, mencoba install via winget...
+    where winget >nul 2>&1
+    if %errorlevel% equ 0 (
+        winget install -e --id Ngrok.Ngrok --accept-source-agreements --accept-package-agreements
+        if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe" (
+            set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Links\ngrok.exe"
+        ) else if exist "%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe" (
+            set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
         )
     )
 )
@@ -60,6 +60,10 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":3001 " ^| findstr "LISTENIN
 echo Starting SCADA ^& Plant Problem Logger Server...
 start "SCADA Server" cmd /k "cd /d "%~dp0" && node scada-server.js"
 timeout /t 2 /nobreak >nul
-echo Starting Ngrok Tunnel...
-start "Ngrok Tunnel" cmd /k ""%NGROK_CMD%" http --domain=elude-carefully-immunize.ngrok-free.dev 3001"
+if defined NGROK_CMD (
+    echo Starting Ngrok Tunnel...
+    start "Ngrok Tunnel" cmd /k ""%NGROK_CMD%" http --domain=elude-carefully-immunize.ngrok-free.dev 3001"
+) else (
+    echo [WARNING] Ngrok tidak ditemukan. Install manual dari https://ngrok.com/download lalu taruh di PATH.
+)
 echo Semua layanan sudah dijalankan!

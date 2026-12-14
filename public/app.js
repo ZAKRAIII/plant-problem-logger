@@ -12,6 +12,7 @@ const state = {
   baleHistory: [],
   prodSessions: [],
   logsPage: 1,
+  dashReportPage: 1,
   formReportMedia: [],
   formResolveMedia: [],
   editReportMedia: [],
@@ -1256,6 +1257,18 @@ $("logsPrevPageBtn")?.addEventListener("click", () => {
   }
 });
 
+$("dashReportPrevPageBtn")?.addEventListener("click", () => {
+  if (state.dashReportPage > 1) {
+    state.dashReportPage--;
+    renderAdminDashboard();
+  }
+});
+
+$("dashReportNextPageBtn")?.addEventListener("click", () => {
+  state.dashReportPage++;
+  renderAdminDashboard();
+});
+
 $("logsNextPageBtn")?.addEventListener("click", () => {
   const totalPages = Math.max(1, Math.ceil(getFilteredLogs().length / LOGS_PER_PAGE));
   if (state.logsPage < totalPages) {
@@ -2052,13 +2065,27 @@ function renderAdminDashboard() {
   renderDashBaleTable(baleRows);
   renderDashProdTable(prodRows);
 
+  const pagEl = $("dashReportPagination");
   if (rows.length === 0) {
+    if (pagEl) pagEl.classList.add("hidden");
     $("dashReportTableBody").innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Tidak ada problem pada rentang waktu ini.</td></tr>`;
     $("dashTopEquipBody").innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Tidak ada data mesin pada rentang waktu ini.</td></tr>`;
     return;
   }
 
-  $("dashReportTableBody").innerHTML = rows
+  const perPage = 7;
+  const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+  if (state.dashReportPage > totalPages) state.dashReportPage = totalPages;
+  if (state.dashReportPage < 1) state.dashReportPage = 1;
+  if (pagEl) {
+    pagEl.classList.toggle("hidden", totalPages <= 1);
+    $("dashReportPageInfo").textContent = `Halaman ${state.dashReportPage} dari ${totalPages}`;
+    $("dashReportPrevPageBtn").disabled = state.dashReportPage <= 1;
+    $("dashReportNextPageBtn").disabled = state.dashReportPage >= totalPages;
+  }
+  const pagedRows = rows.slice((state.dashReportPage - 1) * perPage, state.dashReportPage * perPage);
+
+  $("dashReportTableBody").innerHTML = pagedRows
     .map((l) => {
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
       const { minutes, isLive } = getEffectiveDurationMinutes(l);
@@ -3034,11 +3061,15 @@ async function loadScadaOutputBall(forceRefresh = false) {
             (r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
           );
           const curVal = existing ? Number(existing.total_bale) || 0 : 0;
-          if (curVal > 0 && scadaVal - curVal > 1) {
-            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${scadaVal} (naik > 1)`);
+          const prevShiftsTotal = (state.baleHistory || [])
+            .filter((r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") !== curShift)
+            .reduce((sum, r) => sum + (Number(r.total_bale) || 0), 0);
+          const shiftBaleVal = Math.max(0, scadaVal - prevShiftsTotal);
+          if (curVal > 0 && shiftBaleVal - curVal > 1) {
+            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${shiftBaleVal} (naik > 1)`);
             continue;
           }
-          if (scadaVal > curVal) {
+          if (shiftBaleVal > curVal) {
             try {
               const rows = await supabaseRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
                 method: "POST",
@@ -3047,7 +3078,7 @@ async function loadScadaOutputBall(forceRefresh = false) {
                   tanggal: todayStr,
                   line: ln,
                   shift: curShift,
-                  total_bale: scadaVal,
+                  total_bale: shiftBaleVal,
                   updated_at: new Date().toISOString(),
                   updated_by: "SCADA Auto",
                 }),
@@ -3056,7 +3087,7 @@ async function loadScadaOutputBall(forceRefresh = false) {
                 tanggal: todayStr,
                 line: ln,
                 shift: curShift,
-                total_bale: scadaVal,
+                total_bale: shiftBaleVal,
                 updated_at: new Date().toISOString(),
                 updated_by: "SCADA Auto",
               };
