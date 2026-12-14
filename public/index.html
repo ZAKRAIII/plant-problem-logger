@@ -359,6 +359,7 @@
             <span class="muted" id="dashPeriodLabel">Periode: Hari Ini</span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="dashToggleChartBtn" class="btn btn-secondary btn-sm">📊 Tampilkan Chart</button>
             <button type="button" id="dashCopyWaBtn" class="btn btn-secondary btn-sm">Copy Report WA</button>
             <button type="button" id="dashExportCsvBtn" class="btn btn-primary btn-sm">Export CSV</button>
           </div>
@@ -453,7 +454,42 @@
         </div>
       </div>
 
-      <!-- Tabel Utama Report: Mesin, Problem, Durasi -->
+      <!-- Visualisasi Chart Dashboard (Toggleable) -->
+      <div id="dashChartsSection" class="card hidden">
+        <div class="card-header">
+          <div>
+            <h3>Visualisasi Data Dashboard</h3>
+            <span class="muted">Grafik otomatis mengikuti filter dashboard yang aktif</span>
+          </div>
+        </div>
+        <div id="dashExecSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:12px 16px 0;"></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;padding:16px;">
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 8px;font-size:14px;">Top 5 Mesin Downtime Terlama (Menit)</h4>
+            <div style="position:relative;height:240px;"><canvas id="chartTopEquip"></canvas></div>
+          </div>
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 8px;font-size:14px;">Distribusi Problem per Kategori</h4>
+            <div style="position:relative;height:240px;"><canvas id="chartByCategory"></canvas></div>
+          </div>
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime Harian (Menit)</h4>
+            <div style="position:relative;height:240px;"><canvas id="chartDailyTrend"></canvas></div>
+          </div>
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 8px;font-size:14px;">Total Produksi Bale per Line</h4>
+            <div style="position:relative;height:240px;"><canvas id="chartBaleLine"></canvas></div>
+          </div>
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 8px;font-size:14px;">Perbandingan Downtime per Line (Menit)</h4>
+            <div style="position:relative;height:240px;"><canvas id="chartDowntimeCompare"></canvas></div>
+          </div>
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime vs Output Produksi (Bale)</h4>
+            <div style="position:relative;height:240px;"><canvas id="chartProdVsDowntime"></canvas></div>
+          </div>
+        </div>
+      </div>
       <div class="card">
         <div class="card-header">
           <h3>Detail Report Problem &amp; Durasi</h3>
@@ -476,6 +512,11 @@
             </thead>
             <tbody id="dashReportTableBody"></tbody>
           </table>
+        </div>
+        <div id="dashReportPagination" class="pagination-bar hidden">
+          <button type="button" id="dashReportPrevPageBtn" class="btn btn-ghost btn-sm">← Sebelumnya</button>
+          <span id="dashReportPageInfo" class="muted">Halaman 1 dari 1</span>
+          <button type="button" id="dashReportNextPageBtn" class="btn btn-ghost btn-sm">Berikutnya →</button>
         </div>
       </div>
 
@@ -1023,23 +1064,29 @@
       </div>
       <form id="prodSessionForm" class="modal-body">
         <input type="hidden" id="prodSessionId" />
-        <div class="field">
-          <label for="pmTanggal">Tanggal *</label>
-          <input type="date" id="pmTanggal" required />
-        </div>
-        <div class="field">
-          <label for="pmLine">Line *</label>
-          <select id="pmLine" required></select>
-        </div>
         <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+          <div class="field">
+            <label for="pmTanggal">Tanggal Mulai *</label>
+            <input type="date" id="pmTanggal" required />
+          </div>
           <div class="field">
             <label for="pmMulai">Waktu Mulai *</label>
             <input type="time" id="pmMulai" step="1" required />
+          </div>
+        </div>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+          <div class="field">
+            <label for="pmTanggalSelesai">Tanggal Selesai</label>
+            <input type="date" id="pmTanggalSelesai" />
           </div>
           <div class="field">
             <label for="pmSelesai">Waktu Selesai (kosong = berjalan)</label>
             <input type="time" id="pmSelesai" step="1" />
           </div>
+        </div>
+        <div class="field">
+          <label for="pmLine">Line *</label>
+          <select id="pmLine" required></select>
         </div>
         <div class="field">
           <label for="pmCatatan">Catatan (Opsional)</label>
@@ -1056,6 +1103,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

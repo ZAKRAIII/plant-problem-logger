@@ -12,6 +12,7 @@ const state = {
   baleHistory: [],
   prodSessions: [],
   logsPage: 1,
+  dashReportPage: 1,
   formReportMedia: [],
   formResolveMedia: [],
   editReportMedia: [],
@@ -158,17 +159,36 @@ function loadSession() {
 
 async function performLogin(username, password) {
   const hash = await sha256(password);
-  let user;
-  if (isSupabaseMode()) {
-    const rows = await supabaseRest(
-      `app_users?username=eq.${encodeURIComponent(username)}&is_active=eq.true&select=id,username,full_name,role,pwd_hash`
-    );
-    if (!rows || rows.length === 0) throw new Error("Username tidak ditemukan atau non-aktif.");
-    user = rows[0];
-  } else {
-    // local fallback — tidak diimplementasikan, tolak
+  if (!isSupabaseMode()) {
     throw new Error("Mode lokal tidak mendukung login. Gunakan GitHub Pages dengan Supabase.");
   }
+
+  // Prioritaskan RPC verify_login (aman, tidak mengekspos pwd_hash ke browser)
+  try {
+    const rpcRows = await supabaseRest("rpc/verify_login", {
+      method: "POST",
+      body: JSON.stringify({ p_username: username, p_pwd_hash: hash }),
+    });
+    if (Array.isArray(rpcRows)) {
+      if (rpcRows.length === 0) {
+        throw new Error("Username / password salah atau akun non-aktif.");
+      }
+      const u = rpcRows[0];
+      return { id: u.id, username: u.username, full_name: u.full_name, role: u.role };
+    }
+  } catch (rpcErr) {
+    // Jika RPC sudah terpasang dan menolak kredensial, langsung lempar error login
+    if (String(rpcErr.message || "").includes("Username / password salah")) {
+      throw rpcErr;
+    }
+    // Fallback ke query tabel lama bila 07_secure_login_rpc.sql belum dijalankan di Supabase
+  }
+
+  const rows = await supabaseRest(
+    `app_users?username=eq.${encodeURIComponent(username)}&is_active=eq.true&select=id,username,full_name,role,pwd_hash`
+  );
+  if (!rows || rows.length === 0) throw new Error("Username tidak ditemukan atau non-aktif.");
+  const user = rows[0];
   if (user.pwd_hash !== hash) throw new Error("Password salah.");
   return { id: user.id, username: user.username, full_name: user.full_name, role: user.role };
 }
@@ -526,6 +546,19 @@ async function supabaseRest(path, options = {}) {
   return data;
 }
 
+async function supabaseFetchAll(path, maxRows = 10000) {
+  const pageSize = 1000;
+  const all = [];
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const sep = path.includes("?") ? "&" : "?";
+    const chunk = await supabaseRest(`${path}${sep}limit=${pageSize}&offset=${offset}`);
+    if (!Array.isArray(chunk) || chunk.length === 0) break;
+    all.push(...chunk);
+    if (chunk.length < pageSize) break;
+  }
+  return all;
+}
+
 async function supabaseUpload(file) {
   const { url, bucket } = getSupabaseCfg();
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -569,11 +602,12 @@ async function api(url, options = {}) {
 
   if (url === "/api/bootstrap" && method === "GET") {
     const fetchUsers = isAdmin() ? supabaseRest("app_users?select=id,username,full_name,role,is_active&order=id.asc") : Promise.resolve([]);
-    const [equipments, logs, users] = await Promise.all([
-      supabaseRest("equipments?select=*&order=id.asc"),
-      supabaseRest("problem_logs?select=*&order=id.asc"),
+    const [equipments, logsDesc, users] = await Promise.all([
+      supabaseFetchAll("equipments?select=*&order=id.asc", 5000),
+      supabaseFetchAll("problem_logs?select=*&order=id.desc", 20000),
       fetchUsers,
     ]);
+    const logs = Array.isArray(logsDesc) ? logsDesc.reverse() : [];
     return {
       equipments: equipments || [],
       logs: logs || [],
@@ -1249,11 +1283,269 @@ function renderLogsTable() {
   $(id).addEventListener("change", onFilterChange);
 });
 
+$("dashToggleChartBtn")?.addEventListener("click", () => {
+  const sec = $("dashChartsSection");
+  if (!sec) return;
+  dashChartsVisible = !dashChartsVisible;
+  sec.classList.toggle("hidden", !dashChartsVisible);
+  $("dashToggleChartBtn").textContent = dashChartsVisible ? "📊 Sembunyikan Chart" : "📊 Tampilkan Chart";
+  if (dashChartsVisible) renderDashCharts();
+});
+
+let dashChartsVisible = false;
+let lastDashData = { rows: [], baleRows: [], prodRows: [] };
+const dashChartInstances = {};
+
+function renderDashCharts() {
+  if (typeof Chart === "undefined") {
+    showToast("Library Chart.js belum termuat. Cek koneksi internet.", "error");
+    return;
+  }
+  const { rows, baleRows, prodRows } = lastDashData;
+
+  // Executive Summary: MTTR & Availability
+  const execEl = $("dashExecSummary");
+  if (execEl) {
+    const resolvedRows = rows.filter((l) => Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai));
+    const resolvedMinutes = resolvedRows.reduce((s, l) => s + getEffectiveDurationMinutes(l).minutes, 0);
+    const mttr = resolvedRows.length > 0 ? Math.round(resolvedMinutes / resolvedRows.length) : 0;
+
+    const totalProdMin = (prodRows || []).reduce((s, p) => s + getProdSessionMinutes(p).minutes, 0);
+    const blockingMin = rows
+      .filter((l) => l.menghambat_produksi === true)
+      .reduce((s, l) => s + getEffectiveDurationMinutes(l).minutes, 0);
+    const availability = totalProdMin > 0
+      ? `${Math.max(0, ((totalProdMin - blockingMin) / totalProdMin) * 100).toFixed(1)}%`
+      : "-";
+
+    execEl.innerHTML = `
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">MTTR (Rata-rata Perbaikan)</div>
+        <div style="font-size:18px;font-weight:700;">${mttr > 0 ? formatDuration(mttr) : "-"}</div>
+      </div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Availability Produksi</div>
+        <div style="font-size:18px;font-weight:700;">${availability}</div>
+      </div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Downtime Hambat Produksi</div>
+        <div style="font-size:18px;font-weight:700;color:#ef4444;">${formatDuration(blockingMin)}</div>
+      </div>
+    `;
+  }
+
+  const makeOrReplace = (id, config) => {
+    const canvas = $(id);
+    if (!canvas) return;
+    if (dashChartInstances[id]) {
+      dashChartInstances[id].destroy();
+    }
+    dashChartInstances[id] = new Chart(canvas.getContext("2d"), config);
+  };
+
+  // 1. Top 5 Mesin Downtime Terlama (Menit)
+  const equipMap = new Map();
+  rows.forEach((l) => {
+    const key = `${l.kode} (${l.nama_equipment})`;
+    const { minutes } = getEffectiveDurationMinutes(l);
+    equipMap.set(key, (equipMap.get(key) || 0) + minutes);
+  });
+  const topEquip = Array.from(equipMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+  makeOrReplace("chartTopEquip", {
+    type: "bar",
+    data: {
+      labels: topEquip.map(([k]) => (k.length > 26 ? `${k.slice(0, 24)}…` : k)),
+      datasets: [{
+        label: "Downtime (menit)",
+        data: topEquip.map(([, v]) => v),
+        backgroundColor: "#ef4444",
+        borderRadius: 6,
+      }],
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { beginAtZero: true } },
+    },
+  });
+
+  // 2. Distribusi Problem per Kategori
+  const catMap = new Map();
+  rows.forEach((l) => {
+    const cat = l.kategori || "Lainnya";
+    catMap.set(cat, (catMap.get(cat) || 0) + 1);
+  });
+  const catEntries = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]);
+  makeOrReplace("chartByCategory", {
+    type: "doughnut",
+    data: {
+      labels: catEntries.map(([k]) => k),
+      datasets: [{
+        data: catEntries.map(([, v]) => v),
+        backgroundColor: ["#3b82f6", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#06b6d4", "#64748b"],
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+    },
+  });
+
+  // 3. Tren Downtime Harian (Menit)
+  const dayMap = new Map();
+  rows.forEach((l) => {
+    const d = l.tanggal_problem_masuk || "-";
+    const { minutes } = getEffectiveDurationMinutes(l);
+    dayMap.set(d, (dayMap.get(d) || 0) + minutes);
+  });
+  const dayEntries = Array.from(dayMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  makeOrReplace("chartDailyTrend", {
+    type: "bar",
+    data: {
+      labels: dayEntries.map(([d]) => d),
+      datasets: [{
+        label: "Total Downtime (menit)",
+        data: dayEntries.map(([, v]) => v),
+        backgroundColor: "#f59e0b",
+        borderRadius: 6,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true } },
+    },
+  });
+
+  // 4. Total Produksi Bale per Line
+  const baleLineMap = new Map();
+  (baleRows || []).forEach((b) => {
+    const ln = `Line ${b.line || "1"}`;
+    baleLineMap.set(ln, (baleLineMap.get(ln) || 0) + (Number(b.total_bale) || 0));
+  });
+  const baleEntries = Array.from(baleLineMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  makeOrReplace("chartBaleLine", {
+    type: "bar",
+    data: {
+      labels: baleEntries.map(([ln]) => ln),
+      datasets: [{
+        label: "Total Bale",
+        data: baleEntries.map(([, v]) => v),
+        backgroundColor: "#10b981",
+        borderRadius: 6,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true } },
+    },
+  });
+
+  // 5. Perbandingan Downtime per Line (Hambat Produksi vs Lokal Alat)
+  const dtLineMap = new Map();
+  rows.forEach((l) => {
+    const ln = `Line ${l.line || "1"}`;
+    const { minutes } = getEffectiveDurationMinutes(l);
+    if (!dtLineMap.has(ln)) dtLineMap.set(ln, { prod: 0, local: 0 });
+    const entry = dtLineMap.get(ln);
+    if (l.menghambat_produksi === true) entry.prod += minutes;
+    else entry.local += minutes;
+  });
+  const dtEntries = Array.from(dtLineMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  makeOrReplace("chartDowntimeCompare", {
+    type: "bar",
+    data: {
+      labels: dtEntries.map(([ln]) => ln),
+      datasets: [
+        {
+          label: "Hambat Produksi (menit)",
+          data: dtEntries.map(([, v]) => v.prod),
+          backgroundColor: "#ef4444",
+          borderRadius: 4,
+        },
+        {
+          label: "Lokal Alat (menit)",
+          data: dtEntries.map(([, v]) => v.local),
+          backgroundColor: "#64748b",
+          borderRadius: 4,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+      scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+    },
+  });
+
+  // 6. Tren Downtime vs Output Produksi (Bale) - Time Series
+  const baleDayMap = new Map();
+  (baleRows || []).forEach((b) => {
+    const d = b.tanggal || "-";
+    baleDayMap.set(d, (baleDayMap.get(d) || 0) + (Number(b.total_bale) || 0));
+  });
+  const allDates = Array.from(new Set([...baleDayMap.keys(), ...dayMap.keys()])).sort((a, b) => a.localeCompare(b));
+  makeOrReplace("chartProdVsDowntime", {
+    type: "bar",
+    data: {
+      labels: allDates,
+      datasets: [
+        {
+          label: "Total Bale",
+          data: allDates.map((d) => baleDayMap.get(d) || 0),
+          backgroundColor: "rgba(16, 185, 129, 0.75)",
+          borderRadius: 6,
+          yAxisID: "y",
+        },
+        {
+          label: "Total Downtime (menit)",
+          type: "line",
+          data: allDates.map((d) => dayMap.get(d) || 0),
+          borderColor: "#ef4444",
+          backgroundColor: "#ef4444",
+          tension: 0.25,
+          yAxisID: "y1",
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+      scales: {
+        y: { type: "linear", position: "left", beginAtZero: true, title: { display: true, text: "Bale" } },
+        y1: { type: "linear", position: "right", beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: "Menit" } },
+      },
+    },
+  });
+}
+
 $("logsPrevPageBtn")?.addEventListener("click", () => {
   if (state.logsPage > 1) {
     state.logsPage--;
     renderLogsTable();
   }
+});
+
+$("dashReportPrevPageBtn")?.addEventListener("click", () => {
+  if (state.dashReportPage > 1) {
+    state.dashReportPage--;
+    renderAdminDashboard();
+  }
+});
+
+$("dashReportNextPageBtn")?.addEventListener("click", () => {
+  state.dashReportPage++;
+  renderAdminDashboard();
 });
 
 $("logsNextPageBtn")?.addEventListener("click", () => {
@@ -2049,16 +2341,33 @@ function renderAdminDashboard() {
   if ($("dashKpiBaleRate")) $("dashKpiBaleRate").textContent = `${baleRate} Bale/jam`;
   $("dashReportCount").textContent = `${rows.length} data`;
 
+  lastDashData = { rows, baleRows, prodRows };
+  if (dashChartsVisible) renderDashCharts();
+
   renderDashBaleTable(baleRows);
   renderDashProdTable(prodRows);
 
+  const pagEl = $("dashReportPagination");
   if (rows.length === 0) {
+    if (pagEl) pagEl.classList.add("hidden");
     $("dashReportTableBody").innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px;">Tidak ada problem pada rentang waktu ini.</td></tr>`;
     $("dashTopEquipBody").innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Tidak ada data mesin pada rentang waktu ini.</td></tr>`;
     return;
   }
 
-  $("dashReportTableBody").innerHTML = rows
+  const perPage = 7;
+  const totalPages = Math.max(1, Math.ceil(rows.length / perPage));
+  if (state.dashReportPage > totalPages) state.dashReportPage = totalPages;
+  if (state.dashReportPage < 1) state.dashReportPage = 1;
+  if (pagEl) {
+    pagEl.classList.toggle("hidden", totalPages <= 1);
+    $("dashReportPageInfo").textContent = `Halaman ${state.dashReportPage} dari ${totalPages}`;
+    $("dashReportPrevPageBtn").disabled = state.dashReportPage <= 1;
+    $("dashReportNextPageBtn").disabled = state.dashReportPage >= totalPages;
+  }
+  const pagedRows = rows.slice((state.dashReportPage - 1) * perPage, state.dashReportPage * perPage);
+
+  $("dashReportTableBody").innerHTML = pagedRows
     .map((l) => {
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
       const { minutes, isLive } = getEffectiveDurationMinutes(l);
@@ -2349,7 +2658,7 @@ $("addUserForm") && $("addUserForm").addEventListener("submit", async (e) => {
   const role = $("newUserRole").value;
   try {
     const pwd_hash = await sha256(password);
-    const rows = await supabaseRest("app_users", {
+    const rows = await supabaseRest("app_users?select=id,username,full_name,role,is_active", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({ username, full_name, role, pwd_hash, is_active: true }),
@@ -2391,7 +2700,7 @@ $("editUserForm") && $("editUserForm").addEventListener("submit", async (e) => {
   const newPwd = $("editUserPassword").value;
   if (newPwd) payload.pwd_hash = await sha256(newPwd);
   try {
-    const rows = await supabaseRest(`app_users?id=eq.${id}`, {
+    const rows = await supabaseRest(`app_users?id=eq.${id}&select=id,username,full_name,role,is_active`, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify(payload),
@@ -2619,7 +2928,7 @@ async function loadBaleCounter() {
     return;
   }
   try {
-    const rows = await supabaseRest(`bale_daily_counters?select=*&order=tanggal.desc,line.asc`);
+    const rows = await supabaseFetchAll(`bale_daily_counters?select=*&order=tanggal.desc,line.asc`, 5000);
     state.baleHistory = rows || [];
   } catch (err) {
     console.warn("Bale counter load:", err.message);
@@ -2696,11 +3005,37 @@ $("baleAddBtn")?.addEventListener("click", async () => {
 // ============================================================
 // WAKTU PRODUKSI PER LINE (F12 Opsi C — Start/Stop + Manual)
 // ============================================================
+function inferProdEndDate(s) {
+  if (!s || !s.tanggal) return getLocalDateStr();
+  if (s.tanggal_selesai) return s.tanggal_selesai;
+  if (!s.waktu_mulai || !s.waktu_selesai) return s.tanggal;
+  const sTime = s.waktu_mulai.length === 5 ? s.waktu_mulai + ":00" : s.waktu_mulai;
+  const start = new Date(`${s.tanggal}T${sTime}`);
+  if (!Number.isNaN(start.getTime())) {
+    if (s.durasi_menit !== null && s.durasi_menit !== undefined && Number(s.durasi_menit) > 0) {
+      const end = new Date(start.getTime() + Number(s.durasi_menit) * 60000);
+      const y = end.getFullYear();
+      const m = String(end.getMonth() + 1).padStart(2, "0");
+      const d = String(end.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    const eTime = s.waktu_selesai.length === 5 ? s.waktu_selesai + ":00" : s.waktu_selesai;
+    if (eTime < sTime) {
+      const nextDay = new Date(start.getTime() + 86400000);
+      const y = nextDay.getFullYear();
+      const m = String(nextDay.getMonth() + 1).padStart(2, "0");
+      const d = String(nextDay.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+  }
+  return s.tanggal;
+}
+
 function getProdSessionMinutes(s) {
   if (s.waktu_selesai) {
     const mins = s.durasi_menit !== null && s.durasi_menit !== undefined
       ? Number(s.durasi_menit)
-      : calcDurationMinutes(s.tanggal, s.waktu_mulai, s.tanggal, s.waktu_selesai);
+      : calcDurationMinutes(s.tanggal, s.waktu_mulai, inferProdEndDate(s), s.waktu_selesai);
     return { minutes: Number.isFinite(mins) ? mins : 0, isLive: false };
   }
   const live = calcDurationMinutes(s.tanggal, s.waktu_mulai, getLocalDateStr(), getLocalTimeStr());
@@ -2829,7 +3164,7 @@ async function loadProdSessions() {
     return;
   }
   try {
-    const rows = await supabaseRest("production_sessions?select=*&order=tanggal.desc,id.desc");
+    const rows = await supabaseFetchAll("production_sessions?select=*&order=tanggal.desc,id.desc", 5000);
     state.prodSessions = rows || [];
   } catch (err) {
     console.warn("Prod sessions load:", err.message);
@@ -2908,6 +3243,7 @@ window.openProdSessionModal = function (id = null) {
     $("prodModalTitle").textContent = `Edit Sesi Produksi #${s.id}`;
     $("prodSessionId").value = s.id;
     $("pmTanggal").value = s.tanggal;
+    $("pmTanggalSelesai").value = inferProdEndDate(s);
     $("pmLine").value = String(s.line);
     $("pmMulai").value = s.waktu_mulai || "";
     $("pmSelesai").value = s.waktu_selesai || "";
@@ -2916,6 +3252,7 @@ window.openProdSessionModal = function (id = null) {
     $("prodModalTitle").textContent = "+ Input Manual Waktu Produksi";
     $("prodSessionId").value = "";
     $("pmTanggal").value = getLocalDateStr();
+    $("pmTanggalSelesai").value = getLocalDateStr();
     $("pmLine").value = $("prodLineSelect")?.value || "1";
     $("pmMulai").value = "08:00:00";
     $("pmSelesai").value = getLocalTimeStr();
@@ -2932,16 +3269,38 @@ $("dashAddProdBtn")?.addEventListener("click", () => openProdSessionModal(null))
 $("closeProdModalBtn")?.addEventListener("click", closeProdModal);
 $("cancelProdModalBtn")?.addEventListener("click", closeProdModal);
 
+function syncProdModalEndDate() {
+  const sDate = $("pmTanggal")?.value;
+  const eDateEl = $("pmTanggalSelesai");
+  const sTime = $("pmMulai")?.value;
+  const eTime = $("pmSelesai")?.value;
+  if (!sDate || !eDateEl) return;
+  if (!eDateEl.value || eDateEl.value < sDate) {
+    eDateEl.value = sDate;
+  }
+  if (sTime && eTime && eTime < sTime && eDateEl.value === sDate) {
+    const d = new Date(`${sDate}T00:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      d.setDate(d.getDate() + 1);
+      eDateEl.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+  }
+}
+$("pmTanggal")?.addEventListener("change", syncProdModalEndDate);
+$("pmMulai")?.addEventListener("change", syncProdModalEndDate);
+$("pmSelesai")?.addEventListener("change", syncProdModalEndDate);
+
 $("prodSessionForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!state.currentUser || state.currentUser.role === "guest") return;
   const id = $("prodSessionId").value;
   const tanggal = $("pmTanggal").value;
+  const tanggal_selesai = $("pmTanggalSelesai").value || tanggal;
   const line = $("pmLine").value;
   const waktu_mulai = $("pmMulai").value;
   const waktu_selesai = $("pmSelesai").value;
   const catatan = $("pmCatatan").value.trim();
-  const durasi_menit = waktu_selesai ? calcDurationMinutes(tanggal, waktu_mulai, tanggal, waktu_selesai) : null;
+  const durasi_menit = waktu_selesai ? calcDurationMinutes(tanggal, waktu_mulai, tanggal_selesai, waktu_selesai) : null;
   const actor = state.currentUser.full_name || state.currentUser.username || "";
 
   try {
@@ -3012,6 +3371,36 @@ async function loadScadaOutputBall(forceRefresh = false) {
       throw new Error(json.error || `HTTP ${res.status}`);
     }
     valEl.textContent = json.data.outputBall ?? "-";
+    if (json.data.autoBale && typeof json.data.autoBale === "object") {
+      for (const ln of ["1", "2", "3"]) {
+        if (ln in json.data.autoBale) {
+          localStorage.setItem(`scada_auto_bale_${ln}`, json.data.autoBale[ln] ? "true" : "false");
+        }
+      }
+      renderScadaAutoBaleBtn();
+    }
+    if (Array.isArray(json.data.todayBaleRows) && json.data.todayBaleRows.length > 0) {
+      let changed = false;
+      for (const saved of json.data.todayBaleRows) {
+        const hIdx = state.baleHistory.findIndex(
+          (r) =>
+            r.tanggal === saved.tanggal &&
+            String(r.line || "1") === String(saved.line || "1") &&
+            String(r.shift || "Shift 1") === String(saved.shift || "Shift 1")
+        );
+        if (hIdx !== -1) {
+          if (Number(state.baleHistory[hIdx].total_bale) !== Number(saved.total_bale)) changed = true;
+          state.baleHistory[hIdx] = saved;
+        } else {
+          state.baleHistory.unshift(saved);
+          changed = true;
+        }
+      }
+      if (changed) {
+        renderBaleCounter();
+        if (canViewDashboard()) renderAdminDashboard();
+      }
+    }
     if ($("scadaPerLineList") && json.data.lines) {
       const { line1, line2, line3 } = json.data.lines;
       $("scadaPerLineList").innerHTML = [
@@ -3021,7 +3410,8 @@ async function loadScadaOutputBall(forceRefresh = false) {
       ].join("");
 
       const isScadaGlitch = Number(line1) > 0 && Number(line1) === Number(line2) && Number(line2) === Number(line3);
-      if (!isScadaGlitch && isSupabaseMode() && state.currentUser && state.currentUser.role !== "guest") {
+      // Fallback browser sync hanya berjalan bila server belum melakukan serverSynced
+      if (!json.data.serverSynced && !isScadaGlitch && isSupabaseMode() && state.currentUser && state.currentUser.role !== "guest") {
         const todayStr = getLocalDateStr();
         const hh = new Date().getHours();
         const curShift = hh >= 8 && hh < 16 ? "Shift 1" : hh >= 16 ? "Shift 2" : "Shift 3";
@@ -3034,11 +3424,15 @@ async function loadScadaOutputBall(forceRefresh = false) {
             (r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
           );
           const curVal = existing ? Number(existing.total_bale) || 0 : 0;
-          if (curVal > 0 && scadaVal - curVal > 1) {
-            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${scadaVal} (naik > 1)`);
+          const prevShiftsTotal = (state.baleHistory || [])
+            .filter((r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") !== curShift)
+            .reduce((sum, r) => sum + (Number(r.total_bale) || 0), 0);
+          const shiftBaleVal = Math.max(0, scadaVal - prevShiftsTotal);
+          if (curVal > 0 && shiftBaleVal - curVal > 1) {
+            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${shiftBaleVal} (naik > 1)`);
             continue;
           }
-          if (scadaVal > curVal) {
+          if (shiftBaleVal > curVal) {
             try {
               const rows = await supabaseRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
                 method: "POST",
@@ -3047,7 +3441,7 @@ async function loadScadaOutputBall(forceRefresh = false) {
                   tanggal: todayStr,
                   line: ln,
                   shift: curShift,
-                  total_bale: scadaVal,
+                  total_bale: shiftBaleVal,
                   updated_at: new Date().toISOString(),
                   updated_by: "SCADA Auto",
                 }),
@@ -3056,7 +3450,7 @@ async function loadScadaOutputBall(forceRefresh = false) {
                 tanggal: todayStr,
                 line: ln,
                 shift: curShift,
-                total_bale: scadaVal,
+                total_bale: shiftBaleVal,
                 updated_at: new Date().toISOString(),
                 updated_by: "SCADA Auto",
               };
@@ -3104,11 +3498,24 @@ function renderScadaAutoBaleBtn() {
 }
 
 [["1", "scadaAutoBaleL1Btn"], ["2", "scadaAutoBaleL2Btn"], ["3", "scadaAutoBaleL3Btn"]].forEach(([ln, id]) => {
-  $(id)?.addEventListener("click", () => {
+  $(id)?.addEventListener("click", async () => {
     if (!isAdmin()) return;
     const next = !isScadaAutoBaleEnabled(ln);
     localStorage.setItem(`scada_auto_bale_${ln}`, next ? "true" : "false");
     renderScadaAutoBaleBtn();
+    const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+    try {
+      await fetch(`${base}/api/scada/auto-bale`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "ngrok-skip-browser-warning": "true",
+        },
+        body: JSON.stringify({ line: ln, enabled: next }),
+      });
+    } catch (err) {
+      console.warn("Gagal sinkron toggle Auto Bale ke server:", err.message);
+    }
     showToast(`Auto Bale Line ${ln}: ${next ? "ON" : "OFF (Manual)"}`);
   });
 });

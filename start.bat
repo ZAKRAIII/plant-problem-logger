@@ -1,6 +1,9 @@
 @echo off
 cd /d "%~dp0"
 
+if "%~1"=="--run-server" goto :run_server
+if "%~1"=="--run-ngrok" goto :run_ngrok
+
 echo Checking dependencies...
 
 :: 1. Check Node.js
@@ -56,14 +59,39 @@ if %errorlevel% equ 0 (
     )
 )
 
+:: Hentikan instance lama (termasuk window loop lama) sebelum menyalakan ulang
+taskkill /FI "WINDOWTITLE eq SCADA Server*" /T /F >nul 2>&1
+taskkill /FI "WINDOWTITLE eq Ngrok Tunnel*" /T /F >nul 2>&1
 for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":3001 " ^| findstr "LISTENING"') do taskkill /F /PID %%a >nul 2>&1
-echo Starting SCADA ^& Plant Problem Logger Server...
-start "SCADA Server" cmd /k "cd /d "%~dp0" && node scada-server.js"
+
+echo Starting SCADA ^& Plant Problem Logger Server (Auto-Restart Enabled)...
+start "SCADA Server" cmd /c ""%~f0" --run-server"
 timeout /t 2 /nobreak >nul
 if defined NGROK_CMD (
-    echo Starting Ngrok Tunnel...
-    start "Ngrok Tunnel" cmd /k call "%NGROK_CMD%" http --domain=elude-carefully-immunize.ngrok-free.dev 3001
+    echo Starting Ngrok Tunnel (Auto-Restart Enabled)...
+    start "Ngrok Tunnel" cmd /c ""%~f0" --run-ngrok "%NGROK_CMD%""
 ) else (
     echo [WARNING] Ngrok tidak ditemukan. Install manual dari https://ngrok.com/download lalu taruh di PATH.
 )
 echo Semua layanan sudah dijalankan!
+exit /b 0
+
+:run_server
+title SCADA Server
+cd /d "%~dp0"
+:server_loop
+echo [%date% %time%] Menjalankan SCADA Server...
+node scada-server.js
+echo [%date% %time%] SCADA Server berhenti (exit code %errorlevel%). Restart otomatis dalam 5 detik...
+timeout /t 5 /nobreak >nul
+goto :server_loop
+
+:run_ngrok
+title Ngrok Tunnel
+set "NGROK_BIN=%~2"
+:ngrok_loop
+echo [%date% %time%] Menjalankan Ngrok Tunnel...
+call "%NGROK_BIN%" http --domain=elude-carefully-immunize.ngrok-free.dev 3001
+echo [%date% %time%] Ngrok berhenti (exit code %errorlevel%). Restart otomatis dalam 5 detik...
+timeout /t 5 /nobreak >nul
+goto :ngrok_loop
