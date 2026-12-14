@@ -798,108 +798,255 @@ function populateSelectOptions() {
   populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
 }
 
-const LINE3_PFD_STAGES = [
-  "1. Penerimaan & Pencacahan Awal",
-  "2. Pengeringan Mekanis (Dewatering)",
-  "3. Pencacahan Utama & Pengayakan",
-  "4. Air Classification & Pencacahan Sekunder",
-  "5. Pengeringan Termal (Rotary Drum Dryer)",
-  "6. Transportasi Akhir, Furnace & Pengepakan",
-  "7. Utility & Lainnya",
-];
-
-const LINE3_PFD_TOPOLOGY = {
-  // Tahap 1
-  "103-WL-001":       { order: 1,  stage: 0, mode: "series", from: "Bunker Area", to: "103-OGC-001" },
-  "103-OGC-001":      { order: 2,  stage: 0, mode: "series", from: "103-WL-001", to: "103-BPS-001 & 103-MGC-001" },
-  "103-MGC-001":      { order: 3,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "103-OGC-001", to: "103-HP-001" },
-  "103-HP-001":       { order: 4,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "103-MGC-001", to: "103-HC-00-SS1" },
-  "103-BPS-001":      { order: 5,  stage: 0, mode: "parallel", group: "feeding", branch: "B", branchLabel: "Jalur Bulky Shredder", from: "103-OGC-001", to: "103-HC-00-SS1" },
-  "103-HC-00-SS1":    { order: 6,  stage: 0, mode: "series", from: "103-BPS-001 & 103-HP-001", to: "103-HCIC-001-SS1" },
-  // Tahap 2
-  "103-HCIC-001-SS1": { order: 7,  stage: 1, mode: "series", from: "103-HC-00-SS1", to: "103-HC-003A-SS1 & 103-CD-002" },
-  "103-HC-003A-SS1":  { order: 8,  stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-HCIC-001-SS1", to: "103-CD-001" },
-  "103-CD-001":       { order: 9,  stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-HC-003A-SS1", to: "103-HCIC-002B-SS1" },
-  "103-CD-002":       { order: 10, stage: 1, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Dewatering 1.2", from: "103-HCIC-001-SS1", to: "103-HCIC-002A-SS1" },
-  "103-HCIC-002B-SS1":{ order: 11, stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-CD-001", to: "103-PS-001" },
-  "103-HCIC-002A-SS1":{ order: 12, stage: 1, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Dewatering 1.2", from: "103-CD-002", to: "103-PS-001" },
-  // Tahap 3
-  "103-PS-001":       { order: 13, stage: 2, mode: "series", from: "103-HCIC-002A/B-SS1", to: "103-HCIC-009-SS1" },
-  "103-HCIC-009-SS1": { order: 14, stage: 2, mode: "series", from: "103-PS-001", to: "103-HCIC-005-SS1" },
-  "103-HCIC-005-SS1": { order: 15, stage: 2, mode: "series", from: "103-HCIC-009-SS1", to: "103-DS-001" },
-  "103-DS-001":       { order: 16, stage: 2, mode: "series", from: "103-HCIC-005-SS1", to: "103-HCIC-003-SS1 & 103-HC-005-SS1" },
-  "103-HC-005-SS1":   { order: 17, stage: 2, mode: "side", from: "103-DS-001", to: "101-HCIC-004 (Line Residu)" },
-  // Tahap 4
-  "103-HCIC-003-SS1": { order: 18, stage: 3, mode: "series", from: "103-DS-001", to: "103-WS-001" },
-  "103-WS-001":       { order: 19, stage: 3, mode: "series", from: "103-HCIC-003-SS1", to: "103-HC-010A-SS1 & 103-HC-010B-SS1" },
-  "103-HC-010A-SS1":  { order: 20, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-WS-001", to: "103-SS-001" },
-  "103-HC-010B-SS1":  { order: 21, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-WS-001", to: "103-SS-002" },
-  "103-SS-001":       { order: 22, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HC-010A-SS1", to: "103-HCIC-004A-SS1" },
-  "103-SS-002":       { order: 23, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HC-010B-SS1", to: "103-HCIC-004B-SS1" },
-  // Tahap 5
-  "103-HCIC-004A-SS1":{ order: 24, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SS-001", to: "103-SCFH-A" },
-  "103-HCIC-004B-SS1":{ order: 25, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SS-002", to: "103-SCFH-B" },
-  "103-SCFH-A":       { order: 26, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HCIC-004A-SS1", to: "103-RD-001" },
-  "103-SCFH-B":       { order: 27, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HCIC-004B-SS1", to: "103-RD-002" },
-  "103-FH-001":       { order: 28, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SCFH-A", to: "103-RD-001" },
-  "103-FH-002":       { order: 29, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SCFH-B", to: "103-RD-002" },
-  "103-RD-001":       { order: 30, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SCFH-A & 103-HC-016A-SS1", to: "103-HCIC-006A-SS1" },
-  "103-RD-002":       { order: 31, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SCFH-B & 103-HC-016B-SS1", to: "103-HCIC-006B-SS1" },
-  // Tahap 6
-  "103-HCIC-006A-SS1":{ order: 32, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-RD-001", to: "103-IC-011A-SS1" },
-  "103-HCIC-006B-SS1":{ order: 33, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-RD-002", to: "103-IC-011B-SS1" },
-  "103-IC-011A-SS1":  { order: 34, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HCIC-006A-SS1", to: "103-IC-015-SS1 & 103-IC-012-SS1" },
-  "103-IC-011B-SS1":  { order: 35, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HCIC-006B-SS1", to: "103-IC-015-SS1 & 103-IC-012-SS1" },
-  "103-IC-012-SS1":   { order: 36, stage: 5, mode: "series", from: "103-IC-011A/B-SS1", to: "103-HC-016A-SS1 & 103-HC-016B-SS1" },
-  "103-HC-016A-SS1":  { order: 37, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-IC-012-SS1", to: "103-RD-001 (Furnace)" },
-  "103-HC-016B-SS1":  { order: 38, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-IC-012-SS1", to: "103-RD-002 (Furnace)" },
-  "103-IC-015-SS1":   { order: 39, stage: 5, mode: "series", from: "103-IC-011A/B-SS1", to: "103-BM-001" },
-  "103-BM-001":       { order: 40, stage: 5, mode: "series", from: "103-IC-015-SS1", to: "103-SSL-001" },
-  "103-SSL-001":      { order: 41, stage: 5, mode: "series", from: "103-BM-001", to: "RDF in Bale (End Process)" },
-  // Utility & Lainnya
-  "103 -":            { order: 42, stage: 6, mode: "side", from: "Rotary Drum Dryer / Furnace", to: "Stack Emisi (APC)" },
-  "IST":              { order: 43, stage: 6, mode: "side", from: "-", to: "-" },
+const PFD_CONFIG_BY_LINE = {
+  "1": {
+    stages: [
+      "1. Penerimaan & Pencacahan Awal",
+      "2. Pencacahan Utama & Magnetic Separator Stage-1",
+      "3. Pengeringan Mekanis (Dewatering)",
+      "4. Pengayakan & Air Classification",
+      "5. Pencacahan Sekunder, Magnetic Stage-2 & Eddy Current",
+      "6. Buffer Feeder & Rotary Drum Dryer",
+      "7. Transportasi Akhir, Bahan Bakar Furnace & Pengepakan",
+      "8. Utility & Lainnya",
+    ],
+    topology: {
+      // Tahap 1: Penerimaan & Pencacahan Awal
+      "101-WL-001":       { order: 1,  stage: 0, mode: "series", from: "Bunker Area", to: "101-OGC-001" },
+      "101-OGC-001":      { order: 2,  stage: 0, mode: "series", from: "Bunker Area", to: "101-BPS-001 & 101-MGC-001" },
+      "101-MGC-001":      { order: 3,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "101-OGC-001", to: "101-HP-001" },
+      "101-HP-001":       { order: 4,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "101-MGC-001", to: "101-HC-00-SS1" },
+      "101-BPS-001":      { order: 5,  stage: 0, mode: "parallel", group: "feeding", branch: "B", branchLabel: "Jalur Bulky Shredder", from: "101-OGC-001", to: "101-HC-00-SS1" },
+      "101-HC-00-SS1":    { order: 6,  stage: 0, mode: "series", from: "101-BPS-001 & 101-HP-001", to: "101-IC-001-SS1" },
+      "101-IC-001-SS1":   { order: 7,  stage: 0, mode: "series", from: "101-HC-00-SS1", to: "101-PS-001" },
+      // Tahap 2: Pencacahan Utama & Magnetic Separator Stage-1
+      "101-PS-001":       { order: 8,  stage: 1, mode: "series", from: "101-IC-001-SS1", to: "101-HC-001-SS1" },
+      "101-HC-001-SS1":   { order: 9,  stage: 1, mode: "series", from: "101-PS-001", to: "101-HCIC-001-SS1" },
+      "101-HCIC-001-SS1": { order: 10, stage: 1, mode: "series", from: "101-HC-001-SS1", to: "101-MSP-001" },
+      "101-MSP-001":      { order: 11, stage: 1, mode: "series", from: "101-HCIC-001-SS1", to: "101-HP-002 & 101-HC-002 (Fe)" },
+      "101-HC-002":       { order: 12, stage: 1, mode: "side", from: "101-MSP-001", to: "Waste Fe Metal (Residu)" },
+      "101-HP-002":       { order: 13, stage: 1, mode: "series", from: "101-MSP-001", to: "101-HC-003A-SS1 (R) & 101-HC-003B-SS1 (L)" },
+      // Tahap 3: Pengeringan Mekanis (Dewatering)
+      "101-HC-003A-SS1":  { order: 14, stage: 2, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Jalur R (CD 1.1)", from: "101-HP-002 (R)", to: "101-IC-002A-SS1" },
+      "101-HC-003B-SS1":  { order: 15, stage: 2, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Jalur L (CD 1.2)", from: "101-HP-002 (L)", to: "101-IC-002B-SS1" },
+      "101-IC-002A-SS1":  { order: 16, stage: 2, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Jalur R (CD 1.1)", from: "101-HC-003A-SS1", to: "101-CD-001" },
+      "101-IC-002B-SS1":  { order: 17, stage: 2, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Jalur L (CD 1.2)", from: "101-HC-003B-SS1", to: "101-CD-002" },
+      "101-CD-001":       { order: 18, stage: 2, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Jalur R (CD 1.1)", from: "101-IC-002A-SS1", to: "101-HCIC-002A-SS1" },
+      "101-CD-002":       { order: 19, stage: 2, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Jalur L (CD 1.2)", from: "101-IC-002B-SS1", to: "101-HCIC-002B-SS1" },
+      "101-HCIC-002A-SS1":{ order: 20, stage: 2, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Jalur R (CD 1.1)", from: "101-CD-001", to: "101-ICHC-005-SS1" },
+      "101-HCIC-002B-SS1":{ order: 21, stage: 2, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Jalur L (CD 1.2)", from: "101-CD-002", to: "101-ICHC-005-SS1" },
+      // Tahap 4: Pengayakan & Air Classification
+      "101-ICHC-005-SS1": { order: 22, stage: 3, mode: "series", from: "101-HCIC-002A/B-SS1", to: "101-DS-001" },
+      "101-DS-001":       { order: 23, stage: 3, mode: "series", from: "101-ICHC-005-SS1", to: "101-HCIC-003-SS1, 101-HC-005A-SS1 & 101-HC-005-SS1" },
+      "101-HC-005-SS1":   { order: 24, stage: 3, mode: "side", from: "101-DS-001", to: "101-HCIC-004 (Residu)" },
+      "101-HCIC-004":     { order: 25, stage: 3, mode: "side", from: "101-HC-005-SS1", to: "Line Residu" },
+      "101-HC-005A-SS1":  { order: 26, stage: 3, mode: "side", from: "101-DS-001 (Bawah)", to: "101-HC-017-SS1" },
+      "101-HC-017-SS1":   { order: 27, stage: 3, mode: "side", from: "101-HC-005A-SS1", to: "101-HCIC-007-SS1" },
+      "101-HCIC-007-SS1": { order: 28, stage: 3, mode: "side", from: "101-HC-017-SS1", to: "101-RD1-IH1-3-M & 101-RD2-IH1-3-M" },
+      "101-HCIC-003-SS1": { order: 29, stage: 3, mode: "series", from: "101-DS-001", to: "101-WS-001" },
+      "101-WS-001":       { order: 30, stage: 3, mode: "series", from: "101-HCIC-003-SS1", to: "101-HC-010A/B-SS1 & 101-HC-008" },
+      "101-HC-008":       { order: 31, stage: 3, mode: "side", from: "101-WS-001", to: "Waste High Fraction (Residu)" },
+      "101-HC-010A-SS1":  { order: 32, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-WS-001", to: "101-SS-001" },
+      "101-HC-010B-SS1":  { order: 33, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-WS-001", to: "101-SS-002" },
+      // Tahap 5: Pencacahan Sekunder, Magnetic Stage-2 & Eddy Current
+      "101-SS-001":       { order: 34, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-HC-010A-SS1", to: "101-HCIC-004A-SS1" },
+      "101-SS-002":       { order: 35, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-HC-010B-SS1", to: "101-HCIC-004B-SS1" },
+      "101-HCIC-004A-SS1":{ order: 36, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-SS-001", to: "101-MSS-001" },
+      "101-HCIC-004B-SS1":{ order: 37, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-SS-002", to: "101-MSS-002" },
+      "101-MSS-001":      { order: 38, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-HCIC-004A-SS1", to: "101-EC-001 & 101-HC-011 (Fe)" },
+      "101-MSS-002":      { order: 39, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-HCIC-004B-SS1", to: "101-EC-002 & 101-HC-011 (Fe)" },
+      "101-HC-011":       { order: 40, stage: 4, mode: "side", from: "101-MSS-001 / 002", to: "Waste Fe Metal (Residu)" },
+      "101-EC-001":       { order: 41, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-MSS-001", to: "101-HC-013A-SS1 & 101-HC-012" },
+      "101-EC-002":       { order: 42, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-MSS-002", to: "101-HC-013B-SS1 & 101-HC-012" },
+      "101-HC-012":       { order: 43, stage: 4, mode: "side", from: "101-EC-001 / 002", to: "Waste Non-Fe Metal (Residu)" },
+      "101-HC-013A-SS1":  { order: 44, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-EC-001", to: "101-HCIC-010A-SS1" },
+      "101-HC-013B-SS1":  { order: 45, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-EC-002", to: "101-HCIC-010B-SS1" },
+      "101-HCIC-010A-SS1":{ order: 46, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-HC-013A-SS1", to: "101-RD1-IH1-3-M & 101-HC-018-SS1" },
+      "101-HCIC-010B-SS1":{ order: 47, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-HC-013B-SS1", to: "101-RD2-IH1-3-M" },
+      // Tahap 6: Buffer Feeder & Rotary Drum Dryer
+      "101-HC-018-SS1":   { order: 48, stage: 5, mode: "side", from: "101-HCIC-010A-SS1", to: "101-RD2-IH1-3-M (Cross-feed)" },
+      "101-RD1-IH1-3-M":  { order: 49, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-HCIC-010A-SS1 & 101-HCIC-007-SS1", to: "101-HCIC-005A-SS1" },
+      "101-RD2-IH1-3-M":  { order: 50, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-HCIC-010B-SS1, 101-HC-018-SS1 & 101-HCIC-007-SS1", to: "101-HCIC-005B-SS1" },
+      "101-HCIC-005A-SS1":{ order: 51, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-RD1-IH1-3-M", to: "101-HC-014A-SS1" },
+      "101-HCIC-005B-SS1":{ order: 52, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-RD2-IH1-3-M", to: "101-HC-014B-SS1" },
+      "101-HC-014A-SS1":  { order: 53, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-HCIC-005A-SS1", to: "101-RD-001" },
+      "101-HC-014B-SS1":  { order: 54, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-HCIC-005B-SS1", to: "101-RD-002" },
+      "101-RD-001":       { order: 55, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-HC-014A-SS1 & 101-HC-016A-SS1", to: "101-HCIC-006A-SS1" },
+      "101-RD-002":       { order: 56, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-HC-014B-SS1 & 101-HC-016B-SS1", to: "101-HCIC-006B-SS1" },
+      // Tahap 7: Transportasi Akhir, Bahan Bakar Furnace & Pengepakan
+      "101-HCIC-006A-SS1":{ order: 57, stage: 6, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-RD-001", to: "101-ICHC-011A-SS1" },
+      "101-HCIC-006B-SS1":{ order: 58, stage: 6, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-RD-002", to: "101-ICHC-011B-SS1" },
+      "101-ICHC-011A-SS1":{ order: 59, stage: 6, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-HCIC-006A-SS1", to: "101-SDC-001" },
+      "101-ICHC-011B-SS1":{ order: 60, stage: 6, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-HCIC-006B-SS1", to: "101-SDC-001" },
+      "101-SDC-001":      { order: 61, stage: 6, mode: "series", from: "101-ICHC-011A/B-SS1", to: "101-IC-015-SS1 & 101-IC-012-SS1" },
+      "101-IC-012-SS1":   { order: 62, stage: 6, mode: "series", from: "101-SDC-001", to: "101-HC-016A-SS1 & 101-HC-016B-SS1" },
+      "101-HC-016A-SS1":  { order: 63, stage: 6, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "101-IC-012-SS1", to: "101-RD-001 (RTF1)" },
+      "101-HC-016B-SS1":  { order: 64, stage: 6, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "101-IC-012-SS1", to: "101-RD-002 (RTF2)" },
+      "101-IC-015-SS1":   { order: 65, stage: 6, mode: "series", from: "101-SDC-001", to: "101-BM-001" },
+      "101-BM-001":       { order: 66, stage: 6, mode: "series", from: "101-IC-015-SS1", to: "101-SSL-001" },
+      "101-SSL-001":      { order: 67, stage: 6, mode: "series", from: "101-BM-001", to: "RDF in Bale (End Process)" },
+      // Tahap 8: Utility & Lainnya
+      "IST":              { order: 68, stage: 7, mode: "side", from: "-", to: "-" },
+    },
+    legacyMap: {
+      "101 HC 000": "101-HC-00-SS1",
+      "101 IC 001": "101-IC-001-SS1",
+      "101 PS 001": "101-PS-001",
+      "101 HC 001": "101-HC-001-SS1",
+      "101 HC 03A": "101-HC-003A-SS1",
+      "101 HC 03B": "101-HC-003B-SS1",
+      "101 IC 002A": "101-IC-002A-SS1",
+      "101 IC 002B": "101-IC-002B-SS1",
+      "101 CD 001": "101-CD-001",
+      "101 CD 002": "101-CD-002",
+      "101 HCIC 002A": "101-HCIC-002A-SS1",
+      "101 HCIC 002B": "101-HCIC-002B-SS1",
+      "101 ICHC 005": "101-ICHC-005-SS1",
+      "101 DS 001": "101-DS-001",
+      "101 HCIC 003": "101-HCIC-003-SS1",
+      "101 WS 001": "101-WS-001",
+      "101 HC 008 (Residu)": "101-HC-008",
+      "101 HC 010A": "101-HC-010A-SS1",
+      "101 HC 010B": "101-HC-010B-SS1",
+      "101 SS 001": "101-SS-001",
+      "101 SS 002": "101-SS-002",
+      "101 HCIC 004A": "101-HCIC-004A-SS1",
+      "101 HCIC 004B": "101-HCIC-004B-SS1",
+      "101 MSS 001": "101-MSS-001",
+      "101 MSS 002": "101-MSS-002",
+      "101 EC 001": "101-EC-001",
+      "101 EC 002": "101-EC-002",
+      "101 HC 013A": "101-HC-013A-SS1",
+      "101 HC 013B": "101-HC-013B-SS1",
+      "101 HCIC 010A": "101-HCIC-010A-SS1",
+      "101 HCIC 010B": "101-HCIC-010B-SS1",
+      "101 HC 018": "101-HC-018-SS1",
+      "101 RD1 IH1-3": "101-RD1-IH1-3-M",
+      "101 RD2 IH1-3": "101-RD2-IH1-3-M",
+      "101 HCIC 005A": "101-HCIC-005A-SS1",
+      "101 HCIC 005B": "101-HCIC-005B-SS1",
+      "101 HC 014A": "101-HC-014A-SS1",
+      "101 HC 014B": "101-HC-014B-SS1",
+      "101 RD 001": "101-RD-001",
+      "101 RD 002": "101-RD-002",
+      "101 HCIC 006A": "101-HCIC-006A-SS1",
+      "101 HCIC 006B": "101-HCIC-006B-SS1",
+      "101 ICHC 011A": "101-ICHC-011A-SS1",
+      "101 ICHC 011B": "101-ICHC-011B-SS1",
+      "101 IC 012": "101-IC-012-SS1",
+      "101 HC 016A": "101-HC-016A-SS1",
+      "101 HC 016B": "101-HC-016B-SS1",
+      "101 IC 015": "101-IC-015-SS1",
+      "101 BM 001": "101-BM-001",
+    },
+  },
+  "3": {
+    stages: [
+      "1. Penerimaan & Pencacahan Awal",
+      "2. Pengeringan Mekanis (Dewatering)",
+      "3. Pencacahan Utama & Pengayakan",
+      "4. Air Classification & Pencacahan Sekunder",
+      "5. Pengeringan Termal (Rotary Drum Dryer)",
+      "6. Transportasi Akhir, Furnace & Pengepakan",
+      "7. Utility & Lainnya",
+    ],
+    topology: {
+      // Tahap 1
+      "103-WL-001":       { order: 1,  stage: 0, mode: "series", from: "Bunker Area", to: "103-OGC-001" },
+      "103-OGC-001":      { order: 2,  stage: 0, mode: "series", from: "103-WL-001", to: "103-BPS-001 & 103-MGC-001" },
+      "103-MGC-001":      { order: 3,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "103-OGC-001", to: "103-HP-001" },
+      "103-HP-001":       { order: 4,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "103-MGC-001", to: "103-HC-00-SS1" },
+      "103-BPS-001":      { order: 5,  stage: 0, mode: "parallel", group: "feeding", branch: "B", branchLabel: "Jalur Bulky Shredder", from: "103-OGC-001", to: "103-HC-00-SS1" },
+      "103-HC-00-SS1":    { order: 6,  stage: 0, mode: "series", from: "103-BPS-001 & 103-HP-001", to: "103-HCIC-001-SS1" },
+      // Tahap 2
+      "103-HCIC-001-SS1": { order: 7,  stage: 1, mode: "series", from: "103-HC-00-SS1", to: "103-HC-003A-SS1 & 103-CD-002" },
+      "103-HC-003A-SS1":  { order: 8,  stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-HCIC-001-SS1", to: "103-CD-001" },
+      "103-CD-001":       { order: 9,  stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-HC-003A-SS1", to: "103-HCIC-002B-SS1" },
+      "103-CD-002":       { order: 10, stage: 1, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Dewatering 1.2", from: "103-HCIC-001-SS1", to: "103-HCIC-002A-SS1" },
+      "103-HCIC-002B-SS1":{ order: 11, stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-CD-001", to: "103-PS-001" },
+      "103-HCIC-002A-SS1":{ order: 12, stage: 1, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Dewatering 1.2", from: "103-CD-002", to: "103-PS-001" },
+      // Tahap 3
+      "103-PS-001":       { order: 13, stage: 2, mode: "series", from: "103-HCIC-002A/B-SS1", to: "103-HCIC-009-SS1" },
+      "103-HCIC-009-SS1": { order: 14, stage: 2, mode: "series", from: "103-PS-001", to: "103-HCIC-005-SS1" },
+      "103-HCIC-005-SS1": { order: 15, stage: 2, mode: "series", from: "103-HCIC-009-SS1", to: "103-DS-001" },
+      "103-DS-001":       { order: 16, stage: 2, mode: "series", from: "103-HCIC-005-SS1", to: "103-HCIC-003-SS1 & 103-HC-005-SS1" },
+      "103-HC-005-SS1":   { order: 17, stage: 2, mode: "side", from: "103-DS-001", to: "101-HCIC-004 (Line Residu)" },
+      // Tahap 4
+      "103-HCIC-003-SS1": { order: 18, stage: 3, mode: "series", from: "103-DS-001", to: "103-WS-001" },
+      "103-WS-001":       { order: 19, stage: 3, mode: "series", from: "103-HCIC-003-SS1", to: "103-HC-010A-SS1 & 103-HC-010B-SS1" },
+      "103-HC-010A-SS1":  { order: 20, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-WS-001", to: "103-SS-001" },
+      "103-HC-010B-SS1":  { order: 21, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-WS-001", to: "103-SS-002" },
+      "103-SS-001":       { order: 22, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HC-010A-SS1", to: "103-HCIC-004A-SS1" },
+      "103-SS-002":       { order: 23, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HC-010B-SS1", to: "103-HCIC-004B-SS1" },
+      // Tahap 5
+      "103-HCIC-004A-SS1":{ order: 24, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SS-001", to: "103-SCFH-A" },
+      "103-HCIC-004B-SS1":{ order: 25, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SS-002", to: "103-SCFH-B" },
+      "103-SCFH-A":       { order: 26, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HCIC-004A-SS1", to: "103-RD-001" },
+      "103-SCFH-B":       { order: 27, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HCIC-004B-SS1", to: "103-RD-002" },
+      "103-FH-001":       { order: 28, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SCFH-A", to: "103-RD-001" },
+      "103-FH-002":       { order: 29, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SCFH-B", to: "103-RD-002" },
+      "103-RD-001":       { order: 30, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SCFH-A & 103-HC-016A-SS1", to: "103-HCIC-006A-SS1" },
+      "103-RD-002":       { order: 31, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SCFH-B & 103-HC-016B-SS1", to: "103-HCIC-006B-SS1" },
+      // Tahap 6
+      "103-HCIC-006A-SS1":{ order: 32, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-RD-001", to: "103-IC-011A-SS1" },
+      "103-HCIC-006B-SS1":{ order: 33, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-RD-002", to: "103-IC-011B-SS1" },
+      "103-IC-011A-SS1":  { order: 34, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HCIC-006A-SS1", to: "103-IC-015-SS1 & 103-IC-012-SS1" },
+      "103-IC-011B-SS1":  { order: 35, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HCIC-006B-SS1", to: "103-IC-015-SS1 & 103-IC-012-SS1" },
+      "103-IC-012-SS1":   { order: 36, stage: 5, mode: "series", from: "103-IC-011A/B-SS1", to: "103-HC-016A-SS1 & 103-HC-016B-SS1" },
+      "103-HC-016A-SS1":  { order: 37, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-IC-012-SS1", to: "103-RD-001 (Furnace)" },
+      "103-HC-016B-SS1":  { order: 38, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-IC-012-SS1", to: "103-RD-002 (Furnace)" },
+      "103-IC-015-SS1":   { order: 39, stage: 5, mode: "series", from: "103-IC-011A/B-SS1", to: "103-BM-001" },
+      "103-BM-001":       { order: 40, stage: 5, mode: "series", from: "103-IC-015-SS1", to: "103-SSL-001" },
+      "103-SSL-001":      { order: 41, stage: 5, mode: "series", from: "103-BM-001", to: "RDF in Bale (End Process)" },
+      // Utility & Lainnya
+      "103 -":            { order: 42, stage: 6, mode: "side", from: "Rotary Drum Dryer / Furnace", to: "Stack Emisi (APC)" },
+      "IST":              { order: 43, stage: 6, mode: "side", from: "-", to: "-" },
+    },
+    legacyMap: {
+      "103 HCIC 00": "103-HC-00-SS1",
+      "103 HCIC 01": "103-HCIC-001-SS1",
+      "103 HC 03A": "103-HC-003A-SS1",
+      "103 HCIC 02A": "103-HCIC-002A-SS1",
+      "103 HCIC 02B": "103-HCIC-002B-SS1",
+      "103 HCIC 05": "103-HCIC-005-SS1",
+      "103 HCIC 03": "103-HCIC-003-SS1",
+      "103 HC 10A": "103-HC-010A-SS1",
+      "103 HC 10B": "103-HC-010B-SS1",
+      "103 HCIC 04A": "103-HCIC-004A-SS1",
+      "103 HCIC 04B": "103-HCIC-004B-SS1",
+      "103 HCIC 06A": "103-HCIC-006A-SS1",
+      "103 HCIC 06B": "103-HCIC-006B-SS1",
+      "103 IC 11A": "103-IC-011A-SS1",
+      "103 IC 11B": "103-IC-011B-SS1",
+      "103 IC 15": "103-IC-015-SS1",
+      "103 IC 12": "103-IC-012-SS1",
+      "103 HC 16A": "103-HC-016A-SS1",
+      "103 HC 16B": "103-HC-016B-SS1",
+      "103 CD 001": "103-CD-001",
+      "103 CD 002": "103-CD-002",
+      "103 PS 001": "103-PS-001",
+      "103 DS 001": "103-DS-001",
+      "103 WS 001": "103-WS-001",
+      "103 SS 001": "103-SS-001",
+      "103 SS 002": "103-SS-002",
+      "103 RD 001": "103-RD-001",
+      "103 RD 002": "103-RD-002",
+      "103 BM 001": "103-BM-001",
+      "Feeding Hood 3.1": "103-FH-001",
+      "Feeding Hood 3.2": "103-FH-002",
+    },
+  },
 };
 
-const LEGACY_LINE3_CODE_MAP = {
-  "103 HCIC 00": "103-HC-00-SS1",
-  "103 HCIC 01": "103-HCIC-001-SS1",
-  "103 HC 03A": "103-HC-003A-SS1",
-  "103 HCIC 02A": "103-HCIC-002A-SS1",
-  "103 HCIC 02B": "103-HCIC-002B-SS1",
-  "103 HCIC 05": "103-HCIC-005-SS1",
-  "103 HCIC 03": "103-HCIC-003-SS1",
-  "103 HC 10A": "103-HC-010A-SS1",
-  "103 HC 10B": "103-HC-010B-SS1",
-  "103 HCIC 04A": "103-HCIC-004A-SS1",
-  "103 HCIC 04B": "103-HCIC-004B-SS1",
-  "103 HCIC 06A": "103-HCIC-006A-SS1",
-  "103 HCIC 06B": "103-HCIC-006B-SS1",
-  "103 IC 11A": "103-IC-011A-SS1",
-  "103 IC 11B": "103-IC-011B-SS1",
-  "103 IC 15": "103-IC-015-SS1",
-  "103 IC 12": "103-IC-012-SS1",
-  "103 HC 16A": "103-HC-016A-SS1",
-  "103 HC 16B": "103-HC-016B-SS1",
-  "103 CD 001": "103-CD-001",
-  "103 CD 002": "103-CD-002",
-  "103 PS 001": "103-PS-001",
-  "103 DS 001": "103-DS-001",
-  "103 WS 001": "103-WS-001",
-  "103 SS 001": "103-SS-001",
-  "103 SS 002": "103-SS-002",
-  "103 RD 001": "103-RD-001",
-  "103 RD 002": "103-RD-002",
-  "103 BM 001": "103-BM-001",
-  "Feeding Hood 3.1": "103-FH-001",
-  "Feeding Hood 3.2": "103-FH-002",
-};
-
-function resolveLine3PfdNode(rawCode) {
+function resolvePfdNode(lineVal, rawCode) {
+  const ln = String(lineVal || "").trim();
+  const cfg = PFD_CONFIG_BY_LINE[ln];
   const code = String(rawCode || "").trim();
-  if (!code) return null;
-  const canonical = LEGACY_LINE3_CODE_MAP[code] || code;
-  return LINE3_PFD_TOPOLOGY[canonical] ? { canonical, ...LINE3_PFD_TOPOLOGY[canonical] } : null;
+  if (!cfg || !code) return null;
+  const canonical = cfg.legacyMap[code] || code;
+  return cfg.topology[canonical]
+    ? { line: ln, canonical, stageLabel: cfg.stages[cfg.topology[canonical].stage] || `Line ${ln}`, ...cfg.topology[canonical] }
+    : null;
 }
 
 function populateKodeByLine(lineVal, selectEl, equipmentInputEl, includeInactive = false) {
@@ -914,16 +1061,18 @@ function populateKodeByLine(lineVal, selectEl, equipmentInputEl, includeInactive
   );
   selectEl.disabled = false;
 
-  if (String(lineVal) === "3") {
+  const pfdCfg = PFD_CONFIG_BY_LINE[String(lineVal)];
+  if (pfdCfg) {
+    const fallbackStageIdx = pfdCfg.stages.length - 1;
     const sorted = [...filtered].sort((a, b) => {
-      const oa = resolveLine3PfdNode(a.kode_mesin)?.order ?? 999;
-      const ob = resolveLine3PfdNode(b.kode_mesin)?.order ?? 999;
+      const oa = resolvePfdNode(lineVal, a.kode_mesin)?.order ?? 999;
+      const ob = resolvePfdNode(lineVal, b.kode_mesin)?.order ?? 999;
       return oa !== ob ? oa - ob : a.kode_mesin.localeCompare(b.kode_mesin);
     });
     const byStage = new Map();
     for (const eq of sorted) {
-      const stIdx = resolveLine3PfdNode(eq.kode_mesin)?.stage ?? 6;
-      const stLabel = LINE3_PFD_STAGES[stIdx] || LINE3_PFD_STAGES[6];
+      const stIdx = resolvePfdNode(lineVal, eq.kode_mesin)?.stage ?? fallbackStageIdx;
+      const stLabel = pfdCfg.stages[stIdx] || pfdCfg.stages[fallbackStageIdx];
       if (!byStage.has(stLabel)) byStage.set(stLabel, []);
       byStage.get(stLabel).push(eq);
     }
@@ -3763,12 +3912,12 @@ function findParallelPartnerConflicts(node, prefix) {
   const { startMs, endMs } = parseFormWindowMs(prefix);
 
   return (state.logs || []).filter((l) => {
-    if (String(l.line) !== "3") return false;
+    if (String(l.line) !== String(node.line)) return false;
     if (excludeId && Number(l.id) === excludeId) return false;
     const kat = String(l.kategori || "").toLowerCase();
     if (kat === "preparation" || kat === "start feeding") return false;
 
-    const otherNode = resolveLine3PfdNode(l.kode);
+    const otherNode = resolvePfdNode(l.line, l.kode);
     if (!otherNode || otherNode.mode !== "parallel") return false;
     if (otherNode.group !== node.group || otherNode.branch === node.branch) return false;
 
@@ -3799,19 +3948,18 @@ function evaluatePfdImpact(prefix, applyAutoSelection = true) {
   bannerEl.className = "pfd-flow-banner hidden";
   bannerEl.innerHTML = "";
 
-  if (lineVal !== "3" || !codeVal) {
+  if (!PFD_CONFIG_BY_LINE[lineVal] || !codeVal) {
     syncImpactToggle(prefix);
     return;
   }
 
-  const node = resolveLine3PfdNode(codeVal);
+  const node = resolvePfdNode(lineVal, codeVal);
   if (!node) {
     syncImpactToggle(prefix);
     return;
   }
 
-  const stageName = LINE3_PFD_STAGES[node.stage] || "Line 3";
-  const flowInfo = `<div><strong>📍 PFD ${escapeHtml(stageName)}</strong> • Alur: <span class="mono">${escapeHtml(node.from)} → <strong>${escapeHtml(node.canonical)}</strong> → ${escapeHtml(node.to)}</span></div>`;
+  const flowInfo = `<div><strong>📍 PFD Line ${escapeHtml(lineVal)} — ${escapeHtml(node.stageLabel)}</strong> • Alur: <span class="mono">${escapeHtml(node.from)} → <strong>${escapeHtml(node.canonical)}</strong> → ${escapeHtml(node.to)}</span></div>`;
   const isNonStopCat = katVal === "preparation" || katVal === "start feeding";
 
   let recommendedProd = false;
@@ -3825,7 +3973,7 @@ function evaluatePfdImpact(prefix, applyAutoSelection = true) {
   } else if (node.mode === "series") {
     recommendedProd = true;
     variantClass = "pfd-series";
-    reasonHtml = `<div>🔴 <strong>Jalur Seri Utama (Bottleneck):</strong> Tidak memiliki jalur cadangan. Jika unit ini berhenti, produksi Line 3 keseluruhan ikut terhenti → otomatis diset <strong>Hambat / Stop Produksi</strong>. <em>(Ubah ke Masalah Lokal hanya jika unit tetap berjalan normal).</em></div>`;
+    reasonHtml = `<div>🔴 <strong>Jalur Seri Utama (Bottleneck):</strong> Tidak memiliki jalur cadangan. Jika unit ini berhenti, produksi Line ${escapeHtml(lineVal)} keseluruhan ikut terhenti → otomatis diset <strong>Hambat / Stop Produksi</strong>. <em>(Ubah ke Masalah Lokal hanya jika unit tetap berjalan normal).</em></div>`;
   } else if (node.mode === "parallel") {
     const conflicts = findParallelPartnerConflicts(node, prefix);
     if (conflicts.length > 0) {
@@ -3839,12 +3987,12 @@ function evaluatePfdImpact(prefix, applyAutoSelection = true) {
     } else {
       recommendedProd = false;
       variantClass = "pfd-parallel-ok";
-      reasonHtml = `<div>🔀 <strong>Jalur Paralel Redundan (${escapeHtml(node.branchLabel)}):</strong> Jalur pasangan terpantau normal pada waktu ini, sehingga produksi Line 3 masih dapat berjalan lewat cabang sebelah → otomatis diset <strong>🟡 Masalah Lokal</strong>. <em>(Klik Stop Produksi bila kedua jalur ikut dimatikan).</em></div>`;
+      reasonHtml = `<div>🔀 <strong>Jalur Paralel Redundan (${escapeHtml(node.branchLabel)}):</strong> Jalur pasangan terpantau normal pada waktu ini, sehingga produksi Line ${escapeHtml(lineVal)} masih dapat berjalan lewat cabang sebelah → otomatis diset <strong>🟡 Masalah Lokal</strong>. <em>(Klik Stop Produksi bila kedua jalur ikut dimatikan).</em></div>`;
     }
   } else {
     recommendedProd = false;
     variantClass = "pfd-side";
-    reasonHtml = `<div>↪️ <strong>Jalur Samping / Utility:</strong> Tidak memutus jalur utama RDF menuju Baler → otomatis diset <strong>🟡 Masalah Lokal</strong>.</div>`;
+    reasonHtml = `<div>↪️ <strong>Jalur Samping / Bypass / Utility:</strong> Tidak memutus jalur utama RDF menuju Baler → otomatis diset <strong>🟡 Masalah Lokal</strong>.</div>`;
   }
 
   bannerEl.className = `pfd-flow-banner ${variantClass}`;
@@ -3863,7 +4011,8 @@ function syncImpactToggle(prefix) {
   const hintEl = $(`${prefix}ImpactHint`);
   if (!cb || !wrap) return;
 
-  const isResidu = String(lineEl?.value || "").toLowerCase() === "residu";
+  const lineStr = String(lineEl?.value || "");
+  const isResidu = lineStr.toLowerCase() === "residu";
   if (isResidu) cb.checked = false;
 
   const prodBtn = wrap.querySelector('[data-impact="prod"]');
@@ -3878,8 +4027,8 @@ function syncImpactToggle(prefix) {
   if (hintEl) {
     hintEl.textContent = isResidu
       ? "Line Residu otomatis tercatat sebagai Masalah Lokal (tidak masuk downtime produksi)."
-      : String(lineEl?.value || "") === "3"
-        ? "Otomatis disesuaikan dari topologi PFD Line 3 (tetap bisa diubah manual sesuai kondisi aktual di lapangan)."
+      : PFD_CONFIG_BY_LINE[lineStr]
+        ? `Otomatis disesuaikan dari topologi PFD Line ${lineStr} (tetap bisa diubah manual sesuai kondisi aktual di lapangan).`
         : "Pilih Stop Produksi hanya jika feeding/output bale terhenti.";
   }
 }

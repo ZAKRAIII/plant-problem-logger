@@ -274,344 +274,344 @@
   },
   {
     "id": 79,
-    "kode_mesin": "101 HC 000",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-00-SS1",
+    "jenis_equipment": "Conveyor (dari BPS/Hopper)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 80,
-    "kode_mesin": "101 IC 001",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-IC-001-SS1",
+    "jenis_equipment": "Conveyor (menuju PS)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 81,
-    "kode_mesin": "101 PS 001",
+    "kode_mesin": "101-PS-001",
     "jenis_equipment": "Primary Shredder",
     "line": "1",
     "is_active": true
   },
   {
     "id": 82,
-    "kode_mesin": "101 CD 001",
+    "kode_mesin": "101-CD-001",
     "jenis_equipment": "Compacting Dehydrator 1.1",
     "line": "1",
     "is_active": true
   },
   {
     "id": 83,
-    "kode_mesin": "101 CD 002",
+    "kode_mesin": "101-CD-002",
     "jenis_equipment": "Compacting Dehydrator 1.2",
     "line": "1",
     "is_active": true
   },
   {
     "id": 84,
-    "kode_mesin": "101 DS 001",
+    "kode_mesin": "101-DS-001",
     "jenis_equipment": "Dynamic Screener",
     "line": "1",
     "is_active": true
   },
   {
     "id": 85,
-    "kode_mesin": "101 WS 001",
+    "kode_mesin": "101-WS-001",
     "jenis_equipment": "Wind Shifter",
     "line": "1",
     "is_active": true
   },
   {
     "id": 86,
-    "kode_mesin": "101 SS 001",
+    "kode_mesin": "101-SS-001",
     "jenis_equipment": "Secondary Shredder 1.1",
     "line": "1",
     "is_active": true
   },
   {
     "id": 87,
-    "kode_mesin": "101 SS 002",
+    "kode_mesin": "101-SS-002",
     "jenis_equipment": "Secondary Shredder 1.2",
     "line": "1",
     "is_active": true
   },
   {
     "id": 88,
-    "kode_mesin": "101 MSS 001",
-    "jenis_equipment": "Magnetic Separator 1.1",
+    "kode_mesin": "101-MSS-001",
+    "jenis_equipment": "Magnetic Separator Stage-2 (A)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 89,
-    "kode_mesin": "101 MSS 002",
-    "jenis_equipment": "Magnetic Separator 1.2",
+    "kode_mesin": "101-MSS-002",
+    "jenis_equipment": "Magnetic Separator Stage-2 (B)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 90,
-    "kode_mesin": "101 EC 001",
+    "kode_mesin": "101-EC-001",
     "jenis_equipment": "Eddy Current 1.1",
     "line": "1",
     "is_active": true
   },
   {
     "id": 91,
-    "kode_mesin": "101 EC 002",
+    "kode_mesin": "101-EC-002",
     "jenis_equipment": "Eddy Current 1.2",
     "line": "1",
     "is_active": true
   },
   {
     "id": 92,
-    "kode_mesin": "101 RD1 IH1-3",
-    "jenis_equipment": "Buffer Feeder 1.1",
+    "kode_mesin": "101-RD1-IH1-3-M",
+    "jenis_equipment": "Buffer Feeder 1",
     "line": "1",
     "is_active": true
   },
   {
     "id": 93,
-    "kode_mesin": "101 RD2 IH1-3",
-    "jenis_equipment": "Buffer Feeder 1.2",
+    "kode_mesin": "101-RD2-IH1-3-M",
+    "jenis_equipment": "Buffer Feeder 2",
     "line": "1",
     "is_active": true
   },
   {
     "id": 94,
-    "kode_mesin": "101 RD 001",
+    "kode_mesin": "101-RD-001",
     "jenis_equipment": "Rotary Drum Dryer 1.1",
     "line": "1",
     "is_active": true
   },
   {
     "id": 95,
-    "kode_mesin": "101 RD 002",
+    "kode_mesin": "101-RD-002",
     "jenis_equipment": "Rotary Drum Dryer 1.2",
     "line": "1",
     "is_active": true
   },
   {
     "id": 96,
-    "kode_mesin": "101 BM 001",
-    "jenis_equipment": "Waste Baller",
+    "kode_mesin": "101-BM-001",
+    "jenis_equipment": "Waste Baler",
     "line": "1",
     "is_active": true
   },
   {
     "id": 97,
-    "kode_mesin": "101 HC 001",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-001-SS1",
+    "jenis_equipment": "Conveyor (dari PS)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 98,
-    "kode_mesin": "101 HC 03A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-003A-SS1",
+    "jenis_equipment": "Conveyor Jalur R (ke IC-002A)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 99,
-    "kode_mesin": "101 HC 03B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-003B-SS1",
+    "jenis_equipment": "Conveyor Jalur L (ke IC-002B)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 100,
-    "kode_mesin": "101 IC 002A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-IC-002A-SS1",
+    "jenis_equipment": "Conveyor (menuju CD 1.1)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 101,
-    "kode_mesin": "101 IC 002B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-IC-002B-SS1",
+    "jenis_equipment": "Conveyor (menuju CD 1.2)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 102,
-    "kode_mesin": "101 HCIC 002A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-002A-SS1",
+    "jenis_equipment": "Conveyor (dari CD 1.1)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 103,
-    "kode_mesin": "101 HCIC 002B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-002B-SS1",
+    "jenis_equipment": "Conveyor (dari CD 1.2)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 104,
-    "kode_mesin": "101 ICHC 005",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-ICHC-005-SS1",
+    "jenis_equipment": "Conveyor (menuju Screener)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 105,
-    "kode_mesin": "101 HCIC 003",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-003-SS1",
+    "jenis_equipment": "Conveyor Utama (menuju WS)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 106,
-    "kode_mesin": "101 HC 008 (Residu)",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-008",
+    "jenis_equipment": "Conveyor Residu WS (High Fraction)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 107,
-    "kode_mesin": "101 HC 010A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-010A-SS1",
+    "jenis_equipment": "Conveyor Jalur A (ke SS 1.1)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 108,
-    "kode_mesin": "101 HC 010B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-010B-SS1",
+    "jenis_equipment": "Conveyor Jalur B (ke SS 1.2)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 109,
-    "kode_mesin": "101 HCIC 004A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-004A-SS1",
+    "jenis_equipment": "Conveyor (dari SS 1.1 ke MSS-001)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 110,
-    "kode_mesin": "101 HCIC 004B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-004B-SS1",
+    "jenis_equipment": "Conveyor (dari SS 1.2 ke MSS-002)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 111,
-    "kode_mesin": "101 HC 013A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-013A-SS1",
+    "jenis_equipment": "Conveyor (dari EC 1.1)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 112,
-    "kode_mesin": "101 HC 013B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-013B-SS1",
+    "jenis_equipment": "Conveyor (dari EC 1.2)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 113,
-    "kode_mesin": "101 HCIC 010A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-010A-SS1",
+    "jenis_equipment": "Conveyor (menuju Buffer Feeder 1)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 114,
-    "kode_mesin": "101 HCIC 010B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-010B-SS1",
+    "jenis_equipment": "Conveyor (menuju Buffer Feeder 2)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 115,
-    "kode_mesin": "101 HC 018",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-018-SS1",
+    "jenis_equipment": "Conveyor Penghubung Buffer (Cross-feed)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 116,
-    "kode_mesin": "101 HCIC 005A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-005A-SS1",
+    "jenis_equipment": "Conveyor (dari Buffer Feeder 1)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 117,
-    "kode_mesin": "101 HCIC 005B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-005B-SS1",
+    "jenis_equipment": "Conveyor (dari Buffer Feeder 2)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 118,
-    "kode_mesin": "101 HC 014A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-014A-SS1",
+    "jenis_equipment": "Conveyor Umpan RD 1.1",
     "line": "1",
     "is_active": true
   },
   {
     "id": 119,
-    "kode_mesin": "101 HC 014B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-014B-SS1",
+    "jenis_equipment": "Conveyor Umpan RD 1.2",
     "line": "1",
     "is_active": true
   },
   {
     "id": 120,
-    "kode_mesin": "101 HCIC 006A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-006A-SS1",
+    "jenis_equipment": "Conveyor Keluaran RD 1.1",
     "line": "1",
     "is_active": true
   },
   {
     "id": 121,
-    "kode_mesin": "101 HCIC 006B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HCIC-006B-SS1",
+    "jenis_equipment": "Conveyor Keluaran RD 1.2",
     "line": "1",
     "is_active": true
   },
   {
     "id": 122,
-    "kode_mesin": "101 ICHC 011A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-ICHC-011A-SS1",
+    "jenis_equipment": "Conveyor Lanjutan Jalur A",
     "line": "1",
     "is_active": true
   },
   {
     "id": 123,
-    "kode_mesin": "101 ICHC 011B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-ICHC-011B-SS1",
+    "jenis_equipment": "Conveyor Lanjutan Jalur B",
     "line": "1",
     "is_active": true
   },
   {
     "id": 124,
-    "kode_mesin": "101 IC 012",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-IC-012-SS1",
+    "jenis_equipment": "Conveyor Umpan Furnace (RTF)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 125,
-    "kode_mesin": "101 HC 016A",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-016A-SS1",
+    "jenis_equipment": "Conveyor Furnace RD 1.1 (RTF1)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 126,
-    "kode_mesin": "101 HC 016B",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-HC-016B-SS1",
+    "jenis_equipment": "Conveyor Furnace RD 1.2 (RTF2)",
     "line": "1",
     "is_active": true
   },
   {
     "id": 127,
-    "kode_mesin": "101 IC 015",
-    "jenis_equipment": "Konveyor",
+    "kode_mesin": "101-IC-015-SS1",
+    "jenis_equipment": "Conveyor Menuju Baler",
     "line": "1",
     "is_active": true
   },
@@ -739,6 +739,132 @@
     "kode_mesin": "103-SSL-001",
     "jenis_equipment": "Skid Steer Loader",
     "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 146,
+    "kode_mesin": "101-WL-001",
+    "jenis_equipment": "Wheel Loader",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 147,
+    "kode_mesin": "101-OGC-001",
+    "jenis_equipment": "Overhead Grab Crane",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 148,
+    "kode_mesin": "101-MGC-001",
+    "jenis_equipment": "Mobile Grab Crane",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 149,
+    "kode_mesin": "101-HP-001",
+    "jenis_equipment": "Hopper",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 150,
+    "kode_mesin": "101-BPS-001",
+    "jenis_equipment": "Bulky Primary Shredder",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 151,
+    "kode_mesin": "101-HCIC-001-SS1",
+    "jenis_equipment": "Conveyor (menuju MSP-1)",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 152,
+    "kode_mesin": "101-MSP-001",
+    "jenis_equipment": "Magnetic Separator Stage-1",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 153,
+    "kode_mesin": "101-HC-002",
+    "jenis_equipment": "Conveyor Residu Fe (MSP-1)",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 154,
+    "kode_mesin": "101-HP-002",
+    "jenis_equipment": "Divertion Hopper Right-Left",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 155,
+    "kode_mesin": "101-HC-005-SS1",
+    "jenis_equipment": "Conveyor Residu Screener",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 156,
+    "kode_mesin": "101-HCIC-004",
+    "jenis_equipment": "Conveyor Line Residu Screener",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 157,
+    "kode_mesin": "101-HC-005A-SS1",
+    "jenis_equipment": "Conveyor Bawah Screener 1 (ke HC-017)",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 158,
+    "kode_mesin": "101-HC-017-SS1",
+    "jenis_equipment": "Conveyor Bawah Screener 2 (ke HCIC-007)",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 159,
+    "kode_mesin": "101-HCIC-007-SS1",
+    "jenis_equipment": "Conveyor Bawah Screener 3 (ke Buffer Feeder)",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 160,
+    "kode_mesin": "101-HC-011",
+    "jenis_equipment": "Conveyor Residu Fe (MSS Stage-2)",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 161,
+    "kode_mesin": "101-HC-012",
+    "jenis_equipment": "Conveyor Residu Non-Fe (Eddy Current)",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 162,
+    "kode_mesin": "101-SDC-001",
+    "jenis_equipment": "Titik Cabang / Splitter Produk & RTF",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 163,
+    "kode_mesin": "101-SSL-001",
+    "jenis_equipment": "Skid Steer Loader",
+    "line": "1",
     "is_active": true
   }
 ]
