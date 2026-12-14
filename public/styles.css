@@ -1047,6 +1047,37 @@ body {
 }
 
 /* Hover Info Tooltip */
+.pfd-flow-banner {
+  margin-bottom: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #1e293b;
+}
+.pfd-flow-banner.pfd-series {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.pfd-flow-banner.pfd-parallel-ok {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+.pfd-flow-banner.pfd-parallel-both {
+  background: #fff1f2;
+  border-color: #fda4af;
+  color: #9f1239;
+}
+.pfd-flow-banner.pfd-side {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
 .info-tip {
   display: inline-flex;
   align-items: center;

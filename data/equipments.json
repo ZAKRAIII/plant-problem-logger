@@ -1,317 +1,744 @@
 [
-    {
-        "id":  1,
-        "kode_mesin":  "103 HCIC 00",
-        "jenis_equipment":  "Conveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  2,
-        "kode_mesin":  "103 HCIC 01",
-        "jenis_equipment":  "Conveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  3,
-        "kode_mesin":  "103 HC 03A",
-        "jenis_equipment":  "Conveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  4,
-        "kode_mesin":  "103 HCIC 02A",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  5,
-        "kode_mesin":  "103 HCIC 02B",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  6,
-        "kode_mesin":  "103 IC 04A",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  7,
-        "kode_mesin":  "103 HCIC 05",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  8,
-        "kode_mesin":  "103 HCIC 03",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  9,
-        "kode_mesin":  "103 HC 10A",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  10,
-        "kode_mesin":  "103 HC 10B",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  11,
-        "kode_mesin":  "103 HCIC 04A",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  12,
-        "kode_mesin":  "103 HCIC 04B",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  13,
-        "kode_mesin":  "103 HCIC 06A",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  14,
-        "kode_mesin":  "103 HCIC 06B",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  15,
-        "kode_mesin":  "103 IC 11A",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  16,
-        "kode_mesin":  "103 IC 11B",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  17,
-        "kode_mesin":  "103 IC 15",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  18,
-        "kode_mesin":  "103 IC 12",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  19,
-        "kode_mesin":  "103 HC 16A",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  20,
-        "kode_mesin":  "103 HC 16B",
-        "jenis_equipment":  "konveyor",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  21,
-        "kode_mesin":  "103 CD 001",
-        "jenis_equipment":  "Compacting Dehydrator 1.1",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  22,
-        "kode_mesin":  "103 CD 002",
-        "jenis_equipment":  "Compacting Dehydrator 1.2",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  23,
-        "kode_mesin":  "103 PS 001",
-        "jenis_equipment":  "Primary Shredder",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  24,
-        "kode_mesin":  "103 DS 001",
-        "jenis_equipment":  "Dinamic Screener",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  25,
-        "kode_mesin":  "103 WS 001",
-        "jenis_equipment":  "Wind Shifter",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  26,
-        "kode_mesin":  "103 SS 001",
-        "jenis_equipment":  "Secondary Shredder 1.1",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  27,
-        "kode_mesin":  "103 SS 002",
-        "jenis_equipment":  "Secondary Shredder 1.2",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  28,
-        "kode_mesin":  "103 RD 001",
-        "jenis_equipment":  "Furnace \u0026 Drum Dryer 1.1",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  29,
-        "kode_mesin":  "103 RD 002",
-        "jenis_equipment":  "Furnace \u0026 Drum Dryer 1.2",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  30,
-        "kode_mesin":  "103 -",
-        "jenis_equipment":  "Bag Filter, Cyclone \u0026 Wet Scrubber",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  31,
-        "kode_mesin":  "103 BM 001",
-        "jenis_equipment":  "Baler Machine",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  32,
-        "kode_mesin":  "102 T 001",
-        "jenis_equipment":  "test 2.1",
-        "line":  "2",
-        "is_active":  true
-    },
-    {
-        "id":  33,
-        "kode_mesin":  "102 T 002",
-        "jenis_equipment":  "test 2.2",
-        "line":  "2",
-        "is_active":  true
-    },
-    {
-        "id":  34,
-        "kode_mesin":  "102 T 003",
-        "jenis_equipment":  "test 2.3",
-        "line":  "2",
-        "is_active":  true
-    },
-    {
-        "id":  35,
-        "kode_mesin":  "102 T 004",
-        "jenis_equipment":  "test 2.4",
-        "line":  "2",
-        "is_active":  true
-    },
-    {
-        "id":  36,
-        "kode_mesin":  "101 T 001",
-        "jenis_equipment":  "test 1.1",
-        "line":  "1",
-        "is_active":  true
-    },
-    {
-        "id":  37,
-        "kode_mesin":  "101 T 002",
-        "jenis_equipment":  "test 1.2",
-        "line":  "1",
-        "is_active":  true
-    },
-    {
-        "id":  38,
-        "kode_mesin":  "101 T 003",
-        "jenis_equipment":  "test 1.3",
-        "line":  "1",
-        "is_active":  true
-    },
-    {
-        "id":  39,
-        "kode_mesin":  "101 T 004",
-        "jenis_equipment":  "test 1.4",
-        "line":  "1",
-        "is_active":  true
-    },
-    {
-        "id":  40,
-        "kode_mesin":  "Residu 1.1",
-        "jenis_equipment":  "Line Residu",
-        "line":  "Residu",
-        "is_active":  true
-    },
-    {
-        "id":  41,
-        "kode_mesin":  "Residu 1.2",
-        "jenis_equipment":  "Line Residu",
-        "line":  "Residu",
-        "is_active":  true
-    },
-    {
-        "id":  42,
-        "kode_mesin":  "Residu 2.1",
-        "jenis_equipment":  "Line Residu",
-        "line":  "Residu",
-        "is_active":  true
-    },
-    {
-        "id":  43,
-        "kode_mesin":  "Residu 2.2",
-        "jenis_equipment":  "Line Residu",
-        "line":  "Residu",
-        "is_active":  true
-    },
-    {
-        "id":  44,
-        "kode_mesin":  "Feeding Hood 3.1",
-        "jenis_equipment":  "Feeding Hood",
-        "line":  "3",
-        "is_active":  true
-    },
-    {
-        "id":  45,
-        "kode_mesin":  "Feeding Hood 3.2",
-        "jenis_equipment":  "Feeding Hood",
-        "line":  "3",
-        "is_active":  true
-    }
+  {
+    "id": 1,
+    "kode_mesin": "103-HC-00-SS1",
+    "jenis_equipment": "Conveyor (dari BPS/Hopper)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 2,
+    "kode_mesin": "103-HCIC-001-SS1",
+    "jenis_equipment": "Conveyor (menuju CD 1.2 & HC-003A)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 3,
+    "kode_mesin": "103-HC-003A-SS1",
+    "jenis_equipment": "Conveyor (menuju CD 1.1)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 4,
+    "kode_mesin": "103-HCIC-002A-SS1",
+    "jenis_equipment": "Conveyor (dari CD 1.2 ke PS)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 5,
+    "kode_mesin": "103-HCIC-002B-SS1",
+    "jenis_equipment": "Conveyor (dari CD 1.1 ke PS)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 6,
+    "kode_mesin": "103 IC 04A",
+    "jenis_equipment": "konveyor",
+    "line": "3",
+    "is_active": false
+  },
+  {
+    "id": 7,
+    "kode_mesin": "103-HCIC-005-SS1",
+    "jenis_equipment": "Conveyor (menuju Screener)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 8,
+    "kode_mesin": "103-HCIC-003-SS1",
+    "jenis_equipment": "Conveyor (menuju Wind Shifter)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 9,
+    "kode_mesin": "103-HC-010A-SS1",
+    "jenis_equipment": "Conveyor Jalur A (ke SS 1.1)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 10,
+    "kode_mesin": "103-HC-010B-SS1",
+    "jenis_equipment": "Conveyor Jalur B (ke SS 1.2)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 11,
+    "kode_mesin": "103-HCIC-004A-SS1",
+    "jenis_equipment": "Conveyor (dari SS 1.1 ke SCFH-A)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 12,
+    "kode_mesin": "103-HCIC-004B-SS1",
+    "jenis_equipment": "Conveyor (dari SS 1.2 ke SCFH-B)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 13,
+    "kode_mesin": "103-HCIC-006A-SS1",
+    "jenis_equipment": "Conveyor Utama (dari RD 1.1)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 14,
+    "kode_mesin": "103-HCIC-006B-SS1",
+    "jenis_equipment": "Conveyor Utama (dari RD 1.2)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 15,
+    "kode_mesin": "103-IC-011A-SS1",
+    "jenis_equipment": "Conveyor Lanjutan Jalur A",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 16,
+    "kode_mesin": "103-IC-011B-SS1",
+    "jenis_equipment": "Conveyor Lanjutan Jalur B",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 17,
+    "kode_mesin": "103-IC-015-SS1",
+    "jenis_equipment": "Conveyor Menuju Baler",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 18,
+    "kode_mesin": "103-IC-012-SS1",
+    "jenis_equipment": "Conveyor Umpan Furnace",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 19,
+    "kode_mesin": "103-HC-016A-SS1",
+    "jenis_equipment": "Conveyor Bahan Bakar Furnace RD 1.1",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 20,
+    "kode_mesin": "103-HC-016B-SS1",
+    "jenis_equipment": "Conveyor Bahan Bakar Furnace RD 1.2",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 21,
+    "kode_mesin": "103-CD-001",
+    "jenis_equipment": "Compacting Dehydrator 1.1",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 22,
+    "kode_mesin": "103-CD-002",
+    "jenis_equipment": "Compacting Dehydrator 1.2",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 23,
+    "kode_mesin": "103-PS-001",
+    "jenis_equipment": "Primary Shredder",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 24,
+    "kode_mesin": "103-DS-001",
+    "jenis_equipment": "Dynamic Screener",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 25,
+    "kode_mesin": "103-WS-001",
+    "jenis_equipment": "Wind Shifter",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 26,
+    "kode_mesin": "103-SS-001",
+    "jenis_equipment": "Secondary Shredder 1.1",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 27,
+    "kode_mesin": "103-SS-002",
+    "jenis_equipment": "Secondary Shredder 1.2",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 28,
+    "kode_mesin": "103-RD-001",
+    "jenis_equipment": "Rotary Drum Dryer 1.1",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 29,
+    "kode_mesin": "103-RD-002",
+    "jenis_equipment": "Rotary Drum Dryer 1.2",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 30,
+    "kode_mesin": "103 -",
+    "jenis_equipment": "Bag Filter, Cyclone & Wet Scrubber",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 31,
+    "kode_mesin": "103-BM-001",
+    "jenis_equipment": "Waste Baler",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 32,
+    "kode_mesin": "102 -",
+    "jenis_equipment": "Compacting Dehydrator 2.1",
+    "line": "2",
+    "is_active": true
+  },
+  {
+    "id": 33,
+    "kode_mesin": "102 T 002",
+    "jenis_equipment": "test 2.2",
+    "line": "2",
+    "is_active": true
+  },
+  {
+    "id": 34,
+    "kode_mesin": "102 T 003",
+    "jenis_equipment": "test 2.3",
+    "line": "2",
+    "is_active": true
+  },
+  {
+    "id": 35,
+    "kode_mesin": "102 T 004",
+    "jenis_equipment": "test 2.4",
+    "line": "2",
+    "is_active": true
+  },
+  {
+    "id": 36,
+    "kode_mesin": "101 T 001",
+    "jenis_equipment": "test 1.1",
+    "line": "1",
+    "is_active": false
+  },
+  {
+    "id": 37,
+    "kode_mesin": "101 T 002",
+    "jenis_equipment": "test 1.2",
+    "line": "1",
+    "is_active": false
+  },
+  {
+    "id": 38,
+    "kode_mesin": "101 T 003",
+    "jenis_equipment": "test 1.3",
+    "line": "1",
+    "is_active": false
+  },
+  {
+    "id": 39,
+    "kode_mesin": "101 T 004",
+    "jenis_equipment": "test 1.4",
+    "line": "1",
+    "is_active": false
+  },
+  {
+    "id": 79,
+    "kode_mesin": "101 HC 000",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 80,
+    "kode_mesin": "101 IC 001",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 81,
+    "kode_mesin": "101 PS 001",
+    "jenis_equipment": "Primary Shredder",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 82,
+    "kode_mesin": "101 CD 001",
+    "jenis_equipment": "Compacting Dehydrator 1.1",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 83,
+    "kode_mesin": "101 CD 002",
+    "jenis_equipment": "Compacting Dehydrator 1.2",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 84,
+    "kode_mesin": "101 DS 001",
+    "jenis_equipment": "Dynamic Screener",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 85,
+    "kode_mesin": "101 WS 001",
+    "jenis_equipment": "Wind Shifter",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 86,
+    "kode_mesin": "101 SS 001",
+    "jenis_equipment": "Secondary Shredder 1.1",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 87,
+    "kode_mesin": "101 SS 002",
+    "jenis_equipment": "Secondary Shredder 1.2",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 88,
+    "kode_mesin": "101 MSS 001",
+    "jenis_equipment": "Magnetic Separator 1.1",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 89,
+    "kode_mesin": "101 MSS 002",
+    "jenis_equipment": "Magnetic Separator 1.2",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 90,
+    "kode_mesin": "101 EC 001",
+    "jenis_equipment": "Eddy Current 1.1",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 91,
+    "kode_mesin": "101 EC 002",
+    "jenis_equipment": "Eddy Current 1.2",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 92,
+    "kode_mesin": "101 RD1 IH1-3",
+    "jenis_equipment": "Buffer Feeder 1.1",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 93,
+    "kode_mesin": "101 RD2 IH1-3",
+    "jenis_equipment": "Buffer Feeder 1.2",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 94,
+    "kode_mesin": "101 RD 001",
+    "jenis_equipment": "Rotary Drum Dryer 1.1",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 95,
+    "kode_mesin": "101 RD 002",
+    "jenis_equipment": "Rotary Drum Dryer 1.2",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 96,
+    "kode_mesin": "101 BM 001",
+    "jenis_equipment": "Waste Baller",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 97,
+    "kode_mesin": "101 HC 001",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 98,
+    "kode_mesin": "101 HC 03A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 99,
+    "kode_mesin": "101 HC 03B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 100,
+    "kode_mesin": "101 IC 002A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 101,
+    "kode_mesin": "101 IC 002B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 102,
+    "kode_mesin": "101 HCIC 002A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 103,
+    "kode_mesin": "101 HCIC 002B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 104,
+    "kode_mesin": "101 ICHC 005",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 105,
+    "kode_mesin": "101 HCIC 003",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 106,
+    "kode_mesin": "101 HC 008 (Residu)",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 107,
+    "kode_mesin": "101 HC 010A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 108,
+    "kode_mesin": "101 HC 010B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 109,
+    "kode_mesin": "101 HCIC 004A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 110,
+    "kode_mesin": "101 HCIC 004B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 111,
+    "kode_mesin": "101 HC 013A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 112,
+    "kode_mesin": "101 HC 013B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 113,
+    "kode_mesin": "101 HCIC 010A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 114,
+    "kode_mesin": "101 HCIC 010B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 115,
+    "kode_mesin": "101 HC 018",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 116,
+    "kode_mesin": "101 HCIC 005A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 117,
+    "kode_mesin": "101 HCIC 005B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 118,
+    "kode_mesin": "101 HC 014A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 119,
+    "kode_mesin": "101 HC 014B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 120,
+    "kode_mesin": "101 HCIC 006A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 121,
+    "kode_mesin": "101 HCIC 006B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 122,
+    "kode_mesin": "101 ICHC 011A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 123,
+    "kode_mesin": "101 ICHC 011B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 124,
+    "kode_mesin": "101 IC 012",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 125,
+    "kode_mesin": "101 HC 016A",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 126,
+    "kode_mesin": "101 HC 016B",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 127,
+    "kode_mesin": "101 IC 015",
+    "jenis_equipment": "Konveyor",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 128,
+    "kode_mesin": "Residu 1.1",
+    "jenis_equipment": "Line Residu",
+    "line": "Residu",
+    "is_active": true
+  },
+  {
+    "id": 129,
+    "kode_mesin": "Residu 1.2",
+    "jenis_equipment": "Line Residu",
+    "line": "Residu",
+    "is_active": true
+  },
+  {
+    "id": 130,
+    "kode_mesin": "Residu 2.1",
+    "jenis_equipment": "Line Residu",
+    "line": "Residu",
+    "is_active": true
+  },
+  {
+    "id": 131,
+    "kode_mesin": "Residu 2.2",
+    "jenis_equipment": "Line Residu",
+    "line": "Residu",
+    "is_active": true
+  },
+  {
+    "id": 132,
+    "kode_mesin": "103-FH-001",
+    "jenis_equipment": "Feeding Hood 1.1",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 133,
+    "kode_mesin": "103-FH-002",
+    "jenis_equipment": "Feeding Hood 1.2",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 134,
+    "kode_mesin": "IST",
+    "jenis_equipment": "ISTIRAHAT",
+    "line": "1",
+    "is_active": true
+  },
+  {
+    "id": 135,
+    "kode_mesin": "IST",
+    "jenis_equipment": "ISTIRAHAT",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 136,
+    "kode_mesin": "103-WL-001",
+    "jenis_equipment": "Wheel Loader",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 137,
+    "kode_mesin": "103-OGC-001",
+    "jenis_equipment": "Overhead Grab Crane",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 138,
+    "kode_mesin": "103-MGC-001",
+    "jenis_equipment": "Mobile Grab Crane",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 139,
+    "kode_mesin": "103-HP-001",
+    "jenis_equipment": "Hopper",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 140,
+    "kode_mesin": "103-BPS-001",
+    "jenis_equipment": "Bulky Primary Shredder",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 141,
+    "kode_mesin": "103-HCIC-009-SS1",
+    "jenis_equipment": "Conveyor (dari PS ke HCIC-005)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 142,
+    "kode_mesin": "103-HC-005-SS1",
+    "jenis_equipment": "Conveyor Residu (dari DS)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 143,
+    "kode_mesin": "103-SCFH-A",
+    "jenis_equipment": "Screw Feeder A (ke RD 1.1)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 144,
+    "kode_mesin": "103-SCFH-B",
+    "jenis_equipment": "Screw Feeder B (ke RD 1.2)",
+    "line": "3",
+    "is_active": true
+  },
+  {
+    "id": 145,
+    "kode_mesin": "103-SSL-001",
+    "jenis_equipment": "Skid Steer Loader",
+    "line": "3",
+    "is_active": true
+  }
 ]

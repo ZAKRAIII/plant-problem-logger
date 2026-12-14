@@ -798,6 +798,110 @@ function populateSelectOptions() {
   populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
 }
 
+const LINE3_PFD_STAGES = [
+  "1. Penerimaan & Pencacahan Awal",
+  "2. Pengeringan Mekanis (Dewatering)",
+  "3. Pencacahan Utama & Pengayakan",
+  "4. Air Classification & Pencacahan Sekunder",
+  "5. Pengeringan Termal (Rotary Drum Dryer)",
+  "6. Transportasi Akhir, Furnace & Pengepakan",
+  "7. Utility & Lainnya",
+];
+
+const LINE3_PFD_TOPOLOGY = {
+  // Tahap 1
+  "103-WL-001":       { order: 1,  stage: 0, mode: "series", from: "Bunker Area", to: "103-OGC-001" },
+  "103-OGC-001":      { order: 2,  stage: 0, mode: "series", from: "103-WL-001", to: "103-BPS-001 & 103-MGC-001" },
+  "103-MGC-001":      { order: 3,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "103-OGC-001", to: "103-HP-001" },
+  "103-HP-001":       { order: 4,  stage: 0, mode: "parallel", group: "feeding", branch: "A", branchLabel: "Jalur Hopper", from: "103-MGC-001", to: "103-HC-00-SS1" },
+  "103-BPS-001":      { order: 5,  stage: 0, mode: "parallel", group: "feeding", branch: "B", branchLabel: "Jalur Bulky Shredder", from: "103-OGC-001", to: "103-HC-00-SS1" },
+  "103-HC-00-SS1":    { order: 6,  stage: 0, mode: "series", from: "103-BPS-001 & 103-HP-001", to: "103-HCIC-001-SS1" },
+  // Tahap 2
+  "103-HCIC-001-SS1": { order: 7,  stage: 1, mode: "series", from: "103-HC-00-SS1", to: "103-HC-003A-SS1 & 103-CD-002" },
+  "103-HC-003A-SS1":  { order: 8,  stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-HCIC-001-SS1", to: "103-CD-001" },
+  "103-CD-001":       { order: 9,  stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-HC-003A-SS1", to: "103-HCIC-002B-SS1" },
+  "103-CD-002":       { order: 10, stage: 1, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Dewatering 1.2", from: "103-HCIC-001-SS1", to: "103-HCIC-002A-SS1" },
+  "103-HCIC-002B-SS1":{ order: 11, stage: 1, mode: "parallel", group: "dewatering", branch: "A", branchLabel: "Dewatering 1.1", from: "103-CD-001", to: "103-PS-001" },
+  "103-HCIC-002A-SS1":{ order: 12, stage: 1, mode: "parallel", group: "dewatering", branch: "B", branchLabel: "Dewatering 1.2", from: "103-CD-002", to: "103-PS-001" },
+  // Tahap 3
+  "103-PS-001":       { order: 13, stage: 2, mode: "series", from: "103-HCIC-002A/B-SS1", to: "103-HCIC-009-SS1" },
+  "103-HCIC-009-SS1": { order: 14, stage: 2, mode: "series", from: "103-PS-001", to: "103-HCIC-005-SS1" },
+  "103-HCIC-005-SS1": { order: 15, stage: 2, mode: "series", from: "103-HCIC-009-SS1", to: "103-DS-001" },
+  "103-DS-001":       { order: 16, stage: 2, mode: "series", from: "103-HCIC-005-SS1", to: "103-HCIC-003-SS1 & 103-HC-005-SS1" },
+  "103-HC-005-SS1":   { order: 17, stage: 2, mode: "side", from: "103-DS-001", to: "101-HCIC-004 (Line Residu)" },
+  // Tahap 4
+  "103-HCIC-003-SS1": { order: 18, stage: 3, mode: "series", from: "103-DS-001", to: "103-WS-001" },
+  "103-WS-001":       { order: 19, stage: 3, mode: "series", from: "103-HCIC-003-SS1", to: "103-HC-010A-SS1 & 103-HC-010B-SS1" },
+  "103-HC-010A-SS1":  { order: 20, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-WS-001", to: "103-SS-001" },
+  "103-HC-010B-SS1":  { order: 21, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-WS-001", to: "103-SS-002" },
+  "103-SS-001":       { order: 22, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HC-010A-SS1", to: "103-HCIC-004A-SS1" },
+  "103-SS-002":       { order: 23, stage: 3, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HC-010B-SS1", to: "103-HCIC-004B-SS1" },
+  // Tahap 5
+  "103-HCIC-004A-SS1":{ order: 24, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SS-001", to: "103-SCFH-A" },
+  "103-HCIC-004B-SS1":{ order: 25, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SS-002", to: "103-SCFH-B" },
+  "103-SCFH-A":       { order: 26, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HCIC-004A-SS1", to: "103-RD-001" },
+  "103-SCFH-B":       { order: 27, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HCIC-004B-SS1", to: "103-RD-002" },
+  "103-FH-001":       { order: 28, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SCFH-A", to: "103-RD-001" },
+  "103-FH-002":       { order: 29, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SCFH-B", to: "103-RD-002" },
+  "103-RD-001":       { order: 30, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-SCFH-A & 103-HC-016A-SS1", to: "103-HCIC-006A-SS1" },
+  "103-RD-002":       { order: 31, stage: 4, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-SCFH-B & 103-HC-016B-SS1", to: "103-HCIC-006B-SS1" },
+  // Tahap 6
+  "103-HCIC-006A-SS1":{ order: 32, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-RD-001", to: "103-IC-011A-SS1" },
+  "103-HCIC-006B-SS1":{ order: 33, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-RD-002", to: "103-IC-011B-SS1" },
+  "103-IC-011A-SS1":  { order: 34, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-HCIC-006A-SS1", to: "103-IC-015-SS1 & 103-IC-012-SS1" },
+  "103-IC-011B-SS1":  { order: 35, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-HCIC-006B-SS1", to: "103-IC-015-SS1 & 103-IC-012-SS1" },
+  "103-IC-012-SS1":   { order: 36, stage: 5, mode: "series", from: "103-IC-011A/B-SS1", to: "103-HC-016A-SS1 & 103-HC-016B-SS1" },
+  "103-HC-016A-SS1":  { order: 37, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "A", branchLabel: "Train A (1.1)", from: "103-IC-012-SS1", to: "103-RD-001 (Furnace)" },
+  "103-HC-016B-SS1":  { order: 38, stage: 5, mode: "parallel", group: "secondary_dryer", branch: "B", branchLabel: "Train B (1.2)", from: "103-IC-012-SS1", to: "103-RD-002 (Furnace)" },
+  "103-IC-015-SS1":   { order: 39, stage: 5, mode: "series", from: "103-IC-011A/B-SS1", to: "103-BM-001" },
+  "103-BM-001":       { order: 40, stage: 5, mode: "series", from: "103-IC-015-SS1", to: "103-SSL-001" },
+  "103-SSL-001":      { order: 41, stage: 5, mode: "series", from: "103-BM-001", to: "RDF in Bale (End Process)" },
+  // Utility & Lainnya
+  "103 -":            { order: 42, stage: 6, mode: "side", from: "Rotary Drum Dryer / Furnace", to: "Stack Emisi (APC)" },
+  "IST":              { order: 43, stage: 6, mode: "side", from: "-", to: "-" },
+};
+
+const LEGACY_LINE3_CODE_MAP = {
+  "103 HCIC 00": "103-HC-00-SS1",
+  "103 HCIC 01": "103-HCIC-001-SS1",
+  "103 HC 03A": "103-HC-003A-SS1",
+  "103 HCIC 02A": "103-HCIC-002A-SS1",
+  "103 HCIC 02B": "103-HCIC-002B-SS1",
+  "103 HCIC 05": "103-HCIC-005-SS1",
+  "103 HCIC 03": "103-HCIC-003-SS1",
+  "103 HC 10A": "103-HC-010A-SS1",
+  "103 HC 10B": "103-HC-010B-SS1",
+  "103 HCIC 04A": "103-HCIC-004A-SS1",
+  "103 HCIC 04B": "103-HCIC-004B-SS1",
+  "103 HCIC 06A": "103-HCIC-006A-SS1",
+  "103 HCIC 06B": "103-HCIC-006B-SS1",
+  "103 IC 11A": "103-IC-011A-SS1",
+  "103 IC 11B": "103-IC-011B-SS1",
+  "103 IC 15": "103-IC-015-SS1",
+  "103 IC 12": "103-IC-012-SS1",
+  "103 HC 16A": "103-HC-016A-SS1",
+  "103 HC 16B": "103-HC-016B-SS1",
+  "103 CD 001": "103-CD-001",
+  "103 CD 002": "103-CD-002",
+  "103 PS 001": "103-PS-001",
+  "103 DS 001": "103-DS-001",
+  "103 WS 001": "103-WS-001",
+  "103 SS 001": "103-SS-001",
+  "103 SS 002": "103-SS-002",
+  "103 RD 001": "103-RD-001",
+  "103 RD 002": "103-RD-002",
+  "103 BM 001": "103-BM-001",
+  "Feeding Hood 3.1": "103-FH-001",
+  "Feeding Hood 3.2": "103-FH-002",
+};
+
+function resolveLine3PfdNode(rawCode) {
+  const code = String(rawCode || "").trim();
+  if (!code) return null;
+  const canonical = LEGACY_LINE3_CODE_MAP[code] || code;
+  return LINE3_PFD_TOPOLOGY[canonical] ? { canonical, ...LINE3_PFD_TOPOLOGY[canonical] } : null;
+}
+
 function populateKodeByLine(lineVal, selectEl, equipmentInputEl, includeInactive = false) {
   if (!lineVal) {
     selectEl.innerHTML = `<option value="">-- Pilih Line dulu --</option>`;
@@ -809,6 +913,35 @@ function populateKodeByLine(lineVal, selectEl, equipmentInputEl, includeInactive
     (eq) => String(eq.line) === String(lineVal) && (includeInactive || eq.is_active !== false)
   );
   selectEl.disabled = false;
+
+  if (String(lineVal) === "3") {
+    const sorted = [...filtered].sort((a, b) => {
+      const oa = resolveLine3PfdNode(a.kode_mesin)?.order ?? 999;
+      const ob = resolveLine3PfdNode(b.kode_mesin)?.order ?? 999;
+      return oa !== ob ? oa - ob : a.kode_mesin.localeCompare(b.kode_mesin);
+    });
+    const byStage = new Map();
+    for (const eq of sorted) {
+      const stIdx = resolveLine3PfdNode(eq.kode_mesin)?.stage ?? 6;
+      const stLabel = LINE3_PFD_STAGES[stIdx] || LINE3_PFD_STAGES[6];
+      if (!byStage.has(stLabel)) byStage.set(stLabel, []);
+      byStage.get(stLabel).push(eq);
+    }
+    let html = `<option value="">-- Pilih Kode Mesin (Urut Alur PFD) --</option>`;
+    for (const [stageLabel, items] of byStage.entries()) {
+      html += `<optgroup label="${escapeHtml(stageLabel)}">` +
+        items
+          .map(
+            (eq) =>
+              `<option value="${escapeHtml(eq.kode_mesin)}" data-name="${escapeHtml(eq.jenis_equipment)}">${escapeHtml(eq.kode_mesin)} — ${escapeHtml(eq.jenis_equipment)}</option>`
+          )
+          .join("") +
+        `</optgroup>`;
+    }
+    selectEl.innerHTML = html;
+    return;
+  }
+
   selectEl.innerHTML =
     `<option value="">-- Pilih Kode Mesin --</option>` +
     filtered
@@ -820,21 +953,29 @@ function populateKodeByLine(lineVal, selectEl, equipmentInputEl, includeInactive
 }
 
 $("fLine").addEventListener("change", () => {
+  impactManualOverride.f = false;
   populateKodeByLine($("fLine").value, $("fKode"), $("fEquipment"), false);
+  evaluatePfdImpact("f", true);
 });
 
 $("fKode").addEventListener("change", () => {
+  impactManualOverride.f = false;
   const opt = $("fKode").selectedOptions[0];
   $("fEquipment").value = opt && opt.dataset.name ? opt.dataset.name : "";
+  evaluatePfdImpact("f", true);
 });
 
 $("eLine").addEventListener("change", () => {
+  impactManualOverride.e = false;
   populateKodeByLine($("eLine").value, $("eKode"), $("eEquipment"), true);
+  evaluatePfdImpact("e", true);
 });
 
 $("eKode").addEventListener("change", () => {
+  impactManualOverride.e = false;
   const opt = $("eKode").selectedOptions[0];
   $("eEquipment").value = opt && opt.dataset.name ? opt.dataset.name : "";
+  evaluatePfdImpact("e", true);
 });
 
 $("fKategori").addEventListener("change", () => {
@@ -904,6 +1045,9 @@ function resetLogFormDefaults() {
   populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
   $("fDeskripsiCatatan").value = "";
   $("fMenghambatProduksi").checked = false;
+  impactManualOverride.f = false;
+  syncImpactToggle("f");
+  evaluatePfdImpact("f", false);
   $("fPic").value = "";
   $("fKegiatanPerbaikan").value = "";
   state.formReportMedia = [];
@@ -966,6 +1110,9 @@ $("logForm").addEventListener("submit", async (e) => {
     populateDescriptionSelect($("fKategori").value, $("fDeskripsiSelect"), $("fDeskripsiManual"));
     $("fDeskripsiCatatan").value = "";
     $("fMenghambatProduksi").checked = false;
+    impactManualOverride.f = false;
+    syncImpactToggle("f");
+    evaluatePfdImpact("f", true);
     $("fKegiatanPerbaikan").value = "";
     $("fTanggalSelesai").value = "";
     $("fJamSelesai").value = "";
@@ -1609,6 +1756,14 @@ window.openEditLogModal = function (id, quickResolve = false) {
   $("eLine").value = String(log.line);
   populateKodeByLine(log.line, $("eKode"), $("eEquipment"), true);
   $("eKode").value = log.kode;
+  if ($("eKode").value !== log.kode && log.kode) {
+    const legacyOpt = document.createElement("option");
+    legacyOpt.value = log.kode;
+    legacyOpt.dataset.name = log.nama_equipment || "";
+    legacyOpt.textContent = `${log.kode} — ${log.nama_equipment || ""} (Tag Historis)`;
+    $("eKode").appendChild(legacyOpt);
+    $("eKode").value = log.kode;
+  }
   $("eEquipment").value = log.nama_equipment;
   $("eKategori").value = log.kategori;
   $("eStatus").value = log.status;
@@ -1633,6 +1788,9 @@ window.openEditLogModal = function (id, quickResolve = false) {
   }
 
   updateDurationPreview();
+  impactManualOverride.e = true;
+  syncImpactToggle("e");
+  evaluatePfdImpact("e", false);
   $("editLogModal").classList.remove("hidden");
 };
 
@@ -3578,8 +3736,126 @@ async function init() {
 }
 
 // ============================================================
-// IMPACT TOGGLE (LOKAL vs STOP PRODUKSI) + SMART DEFAULTS
+// IMPACT TOGGLE (LOKAL vs STOP PRODUKSI) + PFD TOPOLOGY ENGINE
 // ============================================================
+const impactManualOverride = { f: false, e: false };
+
+function parseFormWindowMs(prefix) {
+  const sDate = $(`${prefix}TanggalMasuk`)?.value || getLocalDateStr();
+  const sTimeRaw = $(`${prefix}JamMasuk`)?.value || getLocalTimeStr();
+  const eDate = $(`${prefix}TanggalSelesai`)?.value || "";
+  const eTimeRaw = $(`${prefix}JamSelesai`)?.value || "";
+
+  const toIsoTime = (t) => (t && t.length === 5 ? `${t}:00` : t || "00:00:00");
+  const startMs = new Date(`${sDate}T${toIsoTime(sTimeRaw)}`).getTime();
+  const hasEnd = Boolean(eDate && eTimeRaw);
+  const endMs = hasEnd ? new Date(`${eDate}T${toIsoTime(eTimeRaw)}`).getTime() : Number.POSITIVE_INFINITY;
+  return {
+    startMs: Number.isNaN(startMs) ? Date.now() : startMs,
+    endMs: Number.isNaN(endMs) ? Number.POSITIVE_INFINITY : Math.max(startMs, endMs),
+    isOpen: !hasEnd,
+  };
+}
+
+function findParallelPartnerConflicts(node, prefix) {
+  if (!node || node.mode !== "parallel") return [];
+  const excludeId = prefix === "e" ? Number($("editLogId")?.value || 0) : 0;
+  const { startMs, endMs } = parseFormWindowMs(prefix);
+
+  return (state.logs || []).filter((l) => {
+    if (String(l.line) !== "3") return false;
+    if (excludeId && Number(l.id) === excludeId) return false;
+    const kat = String(l.kategori || "").toLowerCase();
+    if (kat === "preparation" || kat === "start feeding") return false;
+
+    const otherNode = resolveLine3PfdNode(l.kode);
+    if (!otherNode || otherNode.mode !== "parallel") return false;
+    if (otherNode.group !== node.group || otherNode.branch === node.branch) return false;
+
+    const lTimeIn = l.jam_problem_masuk && l.jam_problem_masuk.length === 5 ? `${l.jam_problem_masuk}:00` : l.jam_problem_masuk || "00:00:00";
+    const lStart = new Date(`${l.tanggal_problem_masuk}T${lTimeIn}`).getTime();
+    if (Number.isNaN(lStart)) return false;
+
+    const lResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
+    let lEnd = Number.POSITIVE_INFINITY;
+    if (lResolved) {
+      const lTimeOut = l.jam_problem_selesai.length === 5 ? `${l.jam_problem_selesai}:00` : l.jam_problem_selesai;
+      const parsedEnd = new Date(`${l.tanggal_problem_selesai}T${lTimeOut}`).getTime();
+      if (!Number.isNaN(parsedEnd)) lEnd = parsedEnd;
+    }
+
+    return startMs <= lEnd && lStart <= endMs;
+  });
+}
+
+function evaluatePfdImpact(prefix, applyAutoSelection = true) {
+  const bannerEl = $(`${prefix}PfdFlowBanner`);
+  const lineVal = String($(`${prefix}Line`)?.value || "");
+  const codeVal = $(`${prefix}Kode`)?.value || "";
+  const katVal = String($(`${prefix}Kategori`)?.value || "").toLowerCase();
+  const cb = $(`${prefix}MenghambatProduksi`);
+
+  if (!bannerEl) return;
+  bannerEl.className = "pfd-flow-banner hidden";
+  bannerEl.innerHTML = "";
+
+  if (lineVal !== "3" || !codeVal) {
+    syncImpactToggle(prefix);
+    return;
+  }
+
+  const node = resolveLine3PfdNode(codeVal);
+  if (!node) {
+    syncImpactToggle(prefix);
+    return;
+  }
+
+  const stageName = LINE3_PFD_STAGES[node.stage] || "Line 3";
+  const flowInfo = `<div><strong>📍 PFD ${escapeHtml(stageName)}</strong> • Alur: <span class="mono">${escapeHtml(node.from)} → <strong>${escapeHtml(node.canonical)}</strong> → ${escapeHtml(node.to)}</span></div>`;
+  const isNonStopCat = katVal === "preparation" || katVal === "start feeding";
+
+  let recommendedProd = false;
+  let reasonHtml = "";
+  let variantClass = "pfd-side";
+
+  if (isNonStopCat) {
+    recommendedProd = false;
+    variantClass = "pfd-side";
+    reasonHtml = `<div>Kategori <strong>${escapeHtml($(`${prefix}Kategori`)?.value || "")}</strong> tidak dihitung sebagai downtime produksi → diset <strong>🟡 Masalah Lokal</strong>.</div>`;
+  } else if (node.mode === "series") {
+    recommendedProd = true;
+    variantClass = "pfd-series";
+    reasonHtml = `<div>🔴 <strong>Jalur Seri Utama (Bottleneck):</strong> Tidak memiliki jalur cadangan. Jika unit ini berhenti, produksi Line 3 keseluruhan ikut terhenti → otomatis diset <strong>Hambat / Stop Produksi</strong>. <em>(Ubah ke Masalah Lokal hanya jika unit tetap berjalan normal).</em></div>`;
+  } else if (node.mode === "parallel") {
+    const conflicts = findParallelPartnerConflicts(node, prefix);
+    if (conflicts.length > 0) {
+      recommendedProd = true;
+      variantClass = "pfd-parallel-both";
+      const partnerList = conflicts
+        .slice(0, 2)
+        .map((c) => `${escapeHtml(c.kode)} (${!c.tanggal_problem_selesai ? "masih OPEN" : `${escapeHtml(c.jam_problem_masuk)}–${escapeHtml(c.jam_problem_selesai)}`})`)
+        .join(", ");
+      reasonHtml = `<div>⚠️ <strong>Kedua Cabang Paralel Bermasalah!</strong> Unit ini berada di <strong>${escapeHtml(node.branchLabel)}</strong>, dan jalur pasangannya juga tercatat terkendala di waktu yang sama: <strong>${partnerList}</strong> → aliran proses terputus total, otomatis diset <strong>🔴 Hambat / Stop Produksi</strong>.</div>`;
+    } else {
+      recommendedProd = false;
+      variantClass = "pfd-parallel-ok";
+      reasonHtml = `<div>🔀 <strong>Jalur Paralel Redundan (${escapeHtml(node.branchLabel)}):</strong> Jalur pasangan terpantau normal pada waktu ini, sehingga produksi Line 3 masih dapat berjalan lewat cabang sebelah → otomatis diset <strong>🟡 Masalah Lokal</strong>. <em>(Klik Stop Produksi bila kedua jalur ikut dimatikan).</em></div>`;
+    }
+  } else {
+    recommendedProd = false;
+    variantClass = "pfd-side";
+    reasonHtml = `<div>↪️ <strong>Jalur Samping / Utility:</strong> Tidak memutus jalur utama RDF menuju Baler → otomatis diset <strong>🟡 Masalah Lokal</strong>.</div>`;
+  }
+
+  bannerEl.className = `pfd-flow-banner ${variantClass}`;
+  bannerEl.innerHTML = flowInfo + reasonHtml;
+
+  if (applyAutoSelection && !impactManualOverride[prefix] && cb) {
+    cb.checked = recommendedProd;
+  }
+  syncImpactToggle(prefix);
+}
+
 function syncImpactToggle(prefix) {
   const cb = $(`${prefix}MenghambatProduksi`);
   const wrap = $(`${prefix}ImpactToggle`);
@@ -3602,7 +3878,9 @@ function syncImpactToggle(prefix) {
   if (hintEl) {
     hintEl.textContent = isResidu
       ? "Line Residu otomatis tercatat sebagai Masalah Lokal (tidak masuk downtime produksi)."
-      : "Pilih Stop Produksi hanya jika feeding/output bale terhenti.";
+      : String(lineEl?.value || "") === "3"
+        ? "Otomatis disesuaikan dari topologi PFD Line 3 (tetap bisa diubah manual sesuai kondisi aktual di lapangan)."
+        : "Pilih Stop Produksi hanya jika feeding/output bale terhenti.";
   }
 }
 
@@ -3613,19 +3891,28 @@ function syncImpactToggle(prefix) {
   wrap.querySelectorAll(".impact-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.disabled) return;
+      impactManualOverride[prefix] = true;
       cb.checked = btn.dataset.impact === "prod";
       syncImpactToggle(prefix);
     });
   });
   $(`${prefix}Line`)?.addEventListener("change", () => syncImpactToggle(prefix));
+  ["TanggalMasuk", "JamMasuk", "TanggalSelesai", "JamSelesai"].forEach((suffix) => {
+    $(`${prefix}${suffix}`)?.addEventListener("change", () => evaluatePfdImpact(prefix, !impactManualOverride[prefix]));
+  });
 });
 
 $("fKategori")?.addEventListener("change", () => {
+  evaluatePfdImpact("f", !impactManualOverride.f);
   const kat = String($("fKategori")?.value || "").toLowerCase();
   if (kat === "start feeding" || kat === "preparation") {
     if ($("fMenghambatProduksi")) $("fMenghambatProduksi").checked = false;
     syncImpactToggle("f");
   }
+});
+
+$("eKategori")?.addEventListener("change", () => {
+  evaluatePfdImpact("e", !impactManualOverride.e);
 });
 
 $("fDeskripsi")?.addEventListener("input", () => {
