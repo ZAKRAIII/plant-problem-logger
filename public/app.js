@@ -3428,8 +3428,8 @@ async function loadScadaOutputBall(forceRefresh = false) {
             .filter((r) => r.tanggal === todayStr && String(r.line || "1") === ln && String(r.shift || "Shift 1") !== curShift)
             .reduce((sum, r) => sum + (Number(r.total_bale) || 0), 0);
           const shiftBaleVal = Math.max(0, scadaVal - prevShiftsTotal);
-          if (curVal > 0 && shiftBaleVal - curVal > 1) {
-            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${shiftBaleVal} (naik > 1)`);
+          if (curVal > 0 && shiftBaleVal - curVal > 50) {
+            console.warn(`SCADA spike ditolak untuk Line ${ln}: ${curVal} -> ${shiftBaleVal} (naik > 50)`);
             continue;
           }
           if (shiftBaleVal > curVal) {
