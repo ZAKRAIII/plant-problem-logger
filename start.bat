@@ -57,6 +57,13 @@ if %errorlevel% equ 0 (
             set "NGROK_CMD=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ngrok.Ngrok_Microsoft.Winget.Source_8wekyb3d8bbwe\ngrok.exe"
         )
     )
+    if not defined NGROK_CMD (
+        echo Mengunduh Ngrok langsung via PowerShell...
+        powershell -NoProfile -ExecutionPolicy Bypass -Command "$d = Join-Path $env:LOCALAPPDATA 'ngrok'; New-Item -ItemType Directory -Force -Path $d | Out-Null; Invoke-WebRequest -Uri 'https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-windows-amd64.zip' -OutFile (Join-Path $env:TEMP 'ngrok.zip'); Expand-Archive -Path (Join-Path $env:TEMP 'ngrok.zip') -DestinationPath $d -Force; Remove-Item (Join-Path $env:TEMP 'ngrok.zip') -Force"
+        if exist "%LOCALAPPDATA%\ngrok\ngrok.exe" (
+            set "NGROK_CMD=%LOCALAPPDATA%\ngrok\ngrok.exe"
+        )
+    )
 )
 
 :: Hentikan instance lama (termasuk window loop lama) sebelum menyalakan ulang

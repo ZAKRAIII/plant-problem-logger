@@ -40,6 +40,7 @@ const PROBLEM_DESCRIPTIONS_BY_CAT = {
     "Baut / bracket kendor / patah",
     "Seal / hidrolik bocor (Baler/Press)",
     "Material nyangkut / jamming",
+    "UNP / Bracing patah (perlu pengelasan)",
   ],
   material: [
     "Material terlalu basah / kadar air tinggi",
@@ -47,6 +48,7 @@ const PROBLEM_DESCRIPTIONS_BY_CAT = {
     "Kontaminan keras (besi/batu/kawat)",
     "Stok umpan / feeding kosong",
     "Hopper / chute tersumbat (clogging)",
+    "Penumpukan / tumpahan material",
   ],
   instrument: [
     "Sensor / proximity tidak terbaca",
@@ -70,6 +72,8 @@ const PROBLEM_DESCRIPTIONS_BY_CAT = {
     "Persiapan start feeding",
     "Penyesuaian kecepatan umpan / conveyor",
     "Pengecekan aliran material awal",
+    "Stop feeding",
+    "Jam istirahat siang",
   ],
 };
 
@@ -1614,6 +1618,11 @@ function renderDashCharts() {
       ? `${Math.max(0, ((totalProdMin - blockingMin) / totalProdMin) * 100).toFixed(1)}%`
       : "-";
 
+    const totalBaleAll = (baleRows || []).reduce((s, b) => s + (Number(b.total_bale) || 0), 0);
+    const avgBalePerHour = totalProdMin > 0 ? totalBaleAll / (totalProdMin / 60) : 0;
+    const estLostBales = avgBalePerHour > 0 ? Math.round((blockingMin / 60) * avgBalePerHour) : 0;
+    const estLostTons = (estLostBales * 0.8).toFixed(1);
+
     execEl.innerHTML = `
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
         <div class="muted" style="font-size:11px;">MTTR (Rata-rata Perbaikan) <span class="info-tip" data-tip="Mean Time To Repair: Total durasi problem Resolved dibagi jumlah problem Resolved">i</span></div>
@@ -1626,6 +1635,10 @@ function renderDashCharts() {
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
         <div class="muted" style="font-size:11px;">Downtime Hambat Produksi <span class="info-tip" data-tip="Total durasi kendala yang menghambat jalannya produksi (tidak termasuk Lokal Alat)">i</span></div>
         <div style="font-size:18px;font-weight:700;color:#ef4444;">${formatDuration(blockingMin)}</div>
+      </div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Est. Potensi Hilang <span class="info-tip" data-tip="Estimasi output yang hilang akibat Downtime Hambat Produksi berdasarkan rata-rata Bale/jam (asumsi 1 bale = 800 kg)">i</span></div>
+        <div style="font-size:18px;font-weight:700;color:#d97706;">${avgBalePerHour > 0 ? `~${estLostTons} Ton (${estLostBales} Bale)` : "-"}</div>
       </div>
     `;
   }
@@ -2656,11 +2669,14 @@ function renderAdminDashboard() {
   $("dashKpiOpen").textContent = openCount;
   $("dashKpiDowntime").textContent = formatDuration(mergedDowntimeMin);
   $("dashKpiAvg").textContent = formatDuration(avgMinutes);
+  const totalTons = (totalBale * 0.8).toFixed(1);
+  const tonRate = (Number(baleRate) * 0.8).toFixed(1);
   if ($("dashKpiBale")) $("dashKpiBale").textContent = `${totalBale} Bale`;
+  if ($("dashKpiTonnage")) $("dashKpiTonnage").textContent = `${totalTons} Ton (800 kg/bale)`;
   if ($("dashKpiProdNet")) $("dashKpiProdNet").textContent = formatDuration(prodNetMin);
   if ($("dashKpiProdGross")) $("dashKpiProdGross").textContent = formatDuration(prodGrossMin);
   if ($("dashKpiAvail")) $("dashKpiAvail").textContent = availPct !== null ? `${availPct}%` : "-";
-  if ($("dashKpiBaleRate")) $("dashKpiBaleRate").textContent = `${baleRate} Bale/jam`;
+  if ($("dashKpiBaleRate")) $("dashKpiBaleRate").textContent = `${baleRate} Bale/jam • ${tonRate} Ton/jam`;
   $("dashReportCount").textContent = `${rows.length} data`;
 
   lastDashData = { rows, baleRows, prodRows };
@@ -3723,6 +3739,24 @@ async function loadScadaOutputBall(forceRefresh = false) {
         if (canViewDashboard()) renderAdminDashboard();
       }
     }
+    if ($("scadaLiveCapacity")) {
+      const lc = json.data.liveCapacity;
+      if (lc && (lc.lastHourBales > 0 || lc.lastCycleSec)) {
+        const parts = [];
+        if (lc.lastHourBales > 0) {
+          parts.push(`⚡ Kapasitas 1 Jam Terakhir: <strong>${lc.lastHourBales} Bale/jam</strong> (${lc.lastHourTons} Ton/jam)`);
+        }
+        if (lc.lastCycleSec) {
+          const m = Math.floor(lc.lastCycleSec / 60);
+          const s = lc.lastCycleSec % 60;
+          const cycStr = m > 0 ? `${m} mnt ${s} dtk` : `${s} dtk`;
+          parts.push(`⏱️ Cycle Time Terakhir: <strong>${cycStr}/bale</strong> (~${lc.instantTonsPerHour} Ton/jam)`);
+        }
+        $("scadaLiveCapacity").innerHTML = parts.join(" &nbsp;•&nbsp; ");
+      } else {
+        $("scadaLiveCapacity").textContent = "⚡ Kapasitas Aktual: Menunggu bale baru masuk untuk menghitung rate...";
+      }
+    }
     if ($("scadaPerLineList") && json.data.lines) {
       const { line1, line2, line3 } = json.data.lines;
       $("scadaPerLineList").innerHTML = [
@@ -3844,13 +3878,12 @@ function renderScadaAutoBaleBtn() {
 
 $("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
 
-// Auto-refresh SCADA Output Ball setiap 1 menit
-// Auto-refresh SCADA Output Ball setiap 1 menit
+// Auto-refresh SCADA Output Ball setiap 15 detik (near real-time)
 setInterval(() => {
   if (state.currentUser) {
     loadScadaOutputBall(false);
   }
-}, 60 * 1000);
+}, 15 * 1000);
 
 async function loadAppData() {
   try {

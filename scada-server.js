@@ -19,10 +19,11 @@ if (fs.existsSync(envPath)) {
 
 const PORT = Number(process.env.PORT || 3001);
 const SCADA_URL = "https://dashboard.rdfjakarta.id/scada";
-const CACHE_TTL_MS = 60 * 1000; // 1 menit
+const CACHE_TTL_MS = 15 * 1000; // 15 detik (near real-time)
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = path.join(__dirname, "data");
 const AUTO_BALE_CFG_PATH = path.join(DATA_DIR, "scada-auto-bale.json");
+const BALE_EVENTS_PATH = path.join(DATA_DIR, "scada-bale-events.json");
 
 // Fallback baca SUPABASE_URL & SUPABASE_ANON_KEY dari public/config.js bila tidak ada di .env
 function resolveSupabaseConfig() {
@@ -78,6 +79,76 @@ let cachedResult = null;
 let cachedAt = 0;
 let inFlightPromise = null;
 let latestTodayBaleRows = [];
+let lastSeenLines = null;
+
+function loadBaleEvents() {
+  try {
+    if (fs.existsSync(BALE_EVENTS_PATH)) {
+      const arr = JSON.parse(fs.readFileSync(BALE_EVENTS_PATH, "utf8"));
+      if (Array.isArray(arr)) {
+        const cutoff = Date.now() - 24 * 3600 * 1000;
+        return arr.filter((e) => e && e.ts >= cutoff);
+      }
+    }
+  } catch (err) {
+    console.warn("[SCADA] Gagal membaca scada-bale-events.json:", err.message);
+  }
+  return [];
+}
+
+function saveBaleEvents(events) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(BALE_EVENTS_PATH, JSON.stringify(events), "utf8");
+  } catch (err) {
+    console.warn("[SCADA] Gagal menyimpan scada-bale-events.json:", err.message);
+  }
+}
+
+let baleEvents = loadBaleEvents();
+
+function recordBaleIncrements(lines) {
+  const now = Date.now();
+  const cutoff = now - 24 * 3600 * 1000;
+  if (lastSeenLines) {
+    let added = false;
+    for (const [ln, raw] of [["1", lines.line1], ["2", lines.line2], ["3", lines.line3]]) {
+      const cur = Number(raw);
+      const prev = Number(lastSeenLines[`line${ln}`]);
+      if (Number.isFinite(cur) && Number.isFinite(prev) && cur > prev && cur - prev <= 50) {
+        baleEvents.push({ ts: now, line: ln, delta: cur - prev });
+        added = true;
+      }
+    }
+    if (added) {
+      baleEvents = baleEvents.filter((e) => e.ts >= cutoff);
+      saveBaleEvents(baleEvents);
+    }
+  }
+  lastSeenLines = { ...lines };
+}
+
+function computeLiveCapacity() {
+  const now = Date.now();
+  const oneHourAgo = now - 3600 * 1000;
+  const recent = baleEvents.filter((e) => e.ts >= oneHourAgo);
+  const lastHourBales = recent.reduce((s, e) => s + (Number(e.delta) || 0), 0);
+  const lastHourTons = Number((lastHourBales * 0.8).toFixed(1));
+
+  let lastCycleSec = null;
+  let instantTonsPerHour = null;
+  if (baleEvents.length >= 2) {
+    const last = baleEvents[baleEvents.length - 1];
+    const prev = baleEvents[baleEvents.length - 2];
+    const dtSec = Math.round((last.ts - prev.ts) / 1000);
+    if (dtSec > 0 && dtSec <= 3600) {
+      const perBaleSec = Math.round(dtSec / Math.max(1, Number(last.delta) || 1));
+      lastCycleSec = perBaleSec;
+      instantTonsPerHour = Number(((3600 / perBaleSec) * 0.8).toFixed(1));
+    }
+  }
+  return { lastHourBales, lastHourTons, lastCycleSec, instantTonsPerHour };
+}
 
 // Persistent Playwright browser state
 let sharedBrowser = null;
@@ -325,12 +396,14 @@ async function scrapeOutputBall() {
       updatedAt: new Date().toISOString(),
     };
 
+    recordBaleIncrements(freshData.lines);
     const serverSynced = await syncScadaBaleToSupabase(freshData);
     return {
       ...freshData,
       serverSynced,
       autoBale: autoBaleConfig,
       todayBaleRows: latestTodayBaleRows,
+      liveCapacity: computeLiveCapacity(),
     };
   } catch (err) {
     // Reset browser session jika terjadi crash/timeout agar percobaan berikutnya bersih
@@ -346,6 +419,7 @@ async function getScadaData(forceRefresh = false) {
       ...cachedResult,
       autoBale: autoBaleConfig,
       todayBaleRows: latestTodayBaleRows,
+      liveCapacity: computeLiveCapacity(),
     };
   }
   if (!inFlightPromise) {

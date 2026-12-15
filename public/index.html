@@ -126,6 +126,7 @@
               <span class="muted bale-meta" id="scadaUpdatedAt">Belum dimuat</span>
             </div>
             <div id="scadaPerLineList" class="bale-line-badges"></div>
+            <div id="scadaLiveCapacity" class="muted" style="font-size:12px;margin-top:6px;"></div>
           </div>
           <div class="bale-controls">
             <button type="button" id="scadaAutoBaleL1Btn" class="btn btn-primary btn-sm admin-only hidden">Auto L1: ON</button>
@@ -440,8 +441,9 @@
           <strong class="kpi-value" id="dashKpiAvg">0 mnt</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Total Bale RDF <span class="info-tip" data-tip="Akumulasi output bale dari counter harian pada periode filter aktif">i</span></span>
+          <span class="kpi-label">Total Bale RDF <span class="info-tip" data-tip="Akumulasi output bale & estimasi tonase (asumsi 1 bale = 800 kg) pada periode filter aktif">i</span></span>
           <strong class="kpi-value" id="dashKpiBale">0 Bale</strong>
+          <span class="muted" style="font-size:11px;" id="dashKpiTonnage">0.0 Ton (800 kg/bale)</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Waktu Produksi Efektif <span class="info-tip" data-tip="Total jam produksi gross dikurangi downtime yang menghambat produksi">i</span></span>
@@ -449,9 +451,9 @@
           <span class="muted" style="font-size:11px;">Bruto: <span id="dashKpiProdGross">0 mnt</span></span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Availability / Produktivitas <span class="info-tip" data-tip="Persentase waktu produksi efektif terhadap total jam produksi gross dan rata-rata bale per jam">i</span></span>
+          <span class="kpi-label">Availability / Produktivitas <span class="info-tip" data-tip="Persentase waktu produksi efektif terhadap total jam produksi gross serta rata-rata Bale & Ton per jam (800 kg/bale)">i</span></span>
           <strong class="kpi-value" id="dashKpiAvail">-</strong>
-          <span class="muted" style="font-size:11px;" id="dashKpiBaleRate">0 Bale/jam</span>
+          <span class="muted" style="font-size:11px;" id="dashKpiBaleRate">0 Bale/jam • 0.0 Ton/jam</span>
         </div>
       </div>
 
