@@ -12,3 +12,4 @@ Thumbs.db
 # Environment & Dependencies
 .env
 node_modules/
+data/logs_1bulan.csv

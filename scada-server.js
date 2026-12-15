@@ -128,18 +128,17 @@ function recordBaleIncrements(lines) {
   lastSeenLines = { ...lines };
 }
 
-function computeLiveCapacity() {
-  const now = Date.now();
-  const oneHourAgo = now - 3600 * 1000;
-  const recent = baleEvents.filter((e) => e.ts >= oneHourAgo);
+function calcStatsForEvents(events) {
+  const oneHourAgo = Date.now() - 3600 * 1000;
+  const recent = events.filter((e) => e.ts >= oneHourAgo);
   const lastHourBales = recent.reduce((s, e) => s + (Number(e.delta) || 0), 0);
   const lastHourTons = Number((lastHourBales * 0.8).toFixed(1));
 
   let lastCycleSec = null;
   let instantTonsPerHour = null;
-  if (baleEvents.length >= 2) {
-    const last = baleEvents[baleEvents.length - 1];
-    const prev = baleEvents[baleEvents.length - 2];
+  if (events.length >= 2) {
+    const last = events[events.length - 1];
+    const prev = events[events.length - 2];
     const dtSec = Math.round((last.ts - prev.ts) / 1000);
     if (dtSec > 0 && dtSec <= 3600) {
       const perBaleSec = Math.round(dtSec / Math.max(1, Number(last.delta) || 1));
@@ -148,6 +147,15 @@ function computeLiveCapacity() {
     }
   }
   return { lastHourBales, lastHourTons, lastCycleSec, instantTonsPerHour };
+}
+
+function computeLiveCapacity() {
+  const total = calcStatsForEvents(baleEvents);
+  const byLine = {};
+  for (const ln of ["1", "2", "3"]) {
+    byLine[ln] = calcStatsForEvents(baleEvents.filter((e) => String(e.line) === ln));
+  }
+  return { ...total, byLine };
 }
 
 // Persistent Playwright browser state

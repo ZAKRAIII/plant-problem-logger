@@ -3741,18 +3741,33 @@ async function loadScadaOutputBall(forceRefresh = false) {
     }
     if ($("scadaLiveCapacity")) {
       const lc = json.data.liveCapacity;
+      const fmtSec = (sec) => {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return m > 0 ? `${m} mnt ${s} dtk` : `${s} dtk`;
+      };
       if (lc && (lc.lastHourBales > 0 || lc.lastCycleSec)) {
-        const parts = [];
+        const totalParts = [];
         if (lc.lastHourBales > 0) {
-          parts.push(`⚡ Kapasitas 1 Jam Terakhir: <strong>${lc.lastHourBales} Bale/jam</strong> (${lc.lastHourTons} Ton/jam)`);
+          totalParts.push(`<strong>Total: ${lc.lastHourBales} Bale/jam</strong> (${lc.lastHourTons} Ton/jam)`);
         }
         if (lc.lastCycleSec) {
-          const m = Math.floor(lc.lastCycleSec / 60);
-          const s = lc.lastCycleSec % 60;
-          const cycStr = m > 0 ? `${m} mnt ${s} dtk` : `${s} dtk`;
-          parts.push(`⏱️ Cycle Time Terakhir: <strong>${cycStr}/bale</strong> (~${lc.instantTonsPerHour} Ton/jam)`);
+          totalParts.push(`⏱️ ${fmtSec(lc.lastCycleSec)}/bale (~${lc.instantTonsPerHour} Ton/jam)`);
         }
-        $("scadaLiveCapacity").innerHTML = parts.join(" &nbsp;•&nbsp; ");
+        const lineHtml = ["1", "2", "3"]
+          .map((ln) => {
+            const st = lc.byLine?.[ln];
+            if (!st || (st.lastHourBales <= 0 && !st.lastCycleSec)) {
+              return `<span class="bale-line-pill">L${ln}: -</span>`;
+            }
+            const rateStr = `${st.lastHourBales} Bale/jam (${st.lastHourTons} T/j)`;
+            const cycStr = st.lastCycleSec ? ` • ${fmtSec(st.lastCycleSec)}` : "";
+            return `<span class="bale-line-pill">L${ln}: <strong>${rateStr}</strong>${cycStr}</span>`;
+          })
+          .join("");
+        $("scadaLiveCapacity").innerHTML =
+          `<div>⚡ Kapasitas 1 Jam Terakhir — ${totalParts.join(" &nbsp;•&nbsp; ")}</div>` +
+          `<div class="bale-line-badges" style="margin-top:4px;">${lineHtml}</div>`;
       } else {
         $("scadaLiveCapacity").textContent = "⚡ Kapasitas Aktual: Menunggu bale baru masuk untuk menghitung rate...";
       }
