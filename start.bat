@@ -72,11 +72,11 @@ taskkill /FI "WINDOWTITLE eq Ngrok Tunnel*" /T /F >nul 2>&1
 for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":3001 " ^| findstr "LISTENING"') do taskkill /F /PID %%a >nul 2>&1
 
 echo Starting SCADA ^& Plant Problem Logger Server [Auto-Restart Enabled]...
-start "SCADA Server" cmd /s /k ""%~f0" --run-server"
+start "SCADA Server" /min cmd /s /k ""%~f0" --run-server"
 ping 127.0.0.1 -n 3 >nul
 if defined NGROK_CMD (
     echo Starting Ngrok Tunnel [Auto-Restart Enabled]...
-    start "Ngrok Tunnel" cmd /s /k ""%~f0" --run-ngrok "%NGROK_CMD%""
+    start "Ngrok Tunnel" /min cmd /s /k ""%~f0" --run-ngrok "%NGROK_CMD%""
 ) else (
     echo [WARNING] Ngrok tidak ditemukan. Install manual dari https://ngrok.com/download lalu taruh di PATH.
 )
