@@ -3,6 +3,7 @@ data/uploads/*
 !data/uploads/.gitkeep
 data/scada-auto-bale.json
 data/scada-bale-events.json
+data/scada-prod-state.json
 
 # OS / Editor
 .DS_Store

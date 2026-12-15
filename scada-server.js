@@ -24,6 +24,7 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = path.join(__dirname, "data");
 const AUTO_BALE_CFG_PATH = path.join(DATA_DIR, "scada-auto-bale.json");
 const BALE_EVENTS_PATH = path.join(DATA_DIR, "scada-bale-events.json");
+const PROD_STATE_PATH = path.join(DATA_DIR, "scada-prod-state.json");
 
 // Fallback baca SUPABASE_URL & SUPABASE_ANON_KEY dari public/config.js bila tidak ada di .env
 function resolveSupabaseConfig() {
@@ -158,6 +159,158 @@ function computeLiveCapacity() {
   return { ...total, byLine };
 }
 
+// ============================================================
+// AUTO-SUGGEST START / STOP PRODUKSI DARI SUHU & FUEL SCADA
+// ============================================================
+const PROD_THRESHOLDS = {
+  START_TT1: 130,
+  START_TT2: 120,
+  STOP_TT1: 110,
+  STOP_TT2: 90,
+  START_STREAK: 2,
+  STOP_COOLDOWN_MS: 30 * 60 * 1000, // 30 menit pendinginan baru dianggap Stop
+};
+
+function fmtLocalTime(ts) {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+}
+
+function fmtLocalDate(ts) {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function defaultLineProdState() {
+  return {
+    isRunning: false,
+    hotStreak: 0,
+    suggestedStart: null,
+    suggestedStop: null,
+    lastActiveTs: null,
+    coolSinceTs: null,
+    lastTelemetry: null,
+  };
+}
+
+function loadProdDetectState() {
+  const init = { "1": defaultLineProdState(), "2": defaultLineProdState(), "3": defaultLineProdState() };
+  try {
+    if (fs.existsSync(PROD_STATE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(PROD_STATE_PATH, "utf8"));
+      for (const ln of ["1", "2", "3"]) {
+        if (parsed && parsed[ln]) init[ln] = { ...defaultLineProdState(), ...parsed[ln] };
+      }
+    }
+  } catch (err) {
+    console.warn("[SCADA] Gagal membaca scada-prod-state.json:", err.message);
+  }
+  return init;
+}
+
+function saveProdDetectState(st) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(PROD_STATE_PATH, JSON.stringify(st, null, 2), "utf8");
+  } catch (err) {
+    console.warn("[SCADA] Gagal menyimpan scada-prod-state.json:", err.message);
+  }
+}
+
+let prodDetectState = loadProdDetectState();
+
+function evaluateProdTransition(prevState, reading) {
+  const st = { ...defaultLineProdState(), ...prevState };
+  const ts = Number(reading.ts) || Date.now();
+  const maxTt1 = Number(reading.maxTt1) || 0;
+  const maxTt2 = Number(reading.maxTt2) || 0;
+  const fuelOn = Boolean(reading.fuelOn);
+  const baleIncreased = Boolean(reading.baleIncreased);
+
+  const isWarm = maxTt1 >= PROD_THRESHOLDS.START_TT1 || maxTt2 >= PROD_THRESHOLDS.START_TT2;
+  const isCool = maxTt1 < PROD_THRESHOLDS.STOP_TT1 && maxTt2 < PROD_THRESHOLDS.STOP_TT2 && !fuelOn;
+
+  st.lastTelemetry = {
+    maxTt1,
+    maxTt2,
+    fuelOn,
+    updatedAt: new Date(ts).toISOString(),
+  };
+
+  if (isWarm || baleIncreased || fuelOn) {
+    st.lastActiveTs = ts;
+    st.coolSinceTs = null;
+  }
+
+  if (!st.isRunning) {
+    if (isWarm || baleIncreased) {
+      st.hotStreak = baleIncreased ? PROD_THRESHOLDS.START_STREAK : st.hotStreak + 1;
+      if (st.hotStreak >= PROD_THRESHOLDS.START_STREAK) {
+        st.isRunning = true;
+        st.suggestedStart = { tanggal: fmtLocalDate(ts), time: fmtLocalTime(ts) };
+        st.suggestedStop = null;
+        st.lastActiveTs = ts;
+      }
+    } else {
+      st.hotStreak = 0;
+    }
+  } else {
+    if (isCool && !baleIncreased) {
+      if (!st.coolSinceTs) st.coolSinceTs = ts;
+      if (ts - st.coolSinceTs >= PROD_THRESHOLDS.STOP_COOLDOWN_MS) {
+        const stopTs = st.lastActiveTs || st.coolSinceTs;
+        st.isRunning = false;
+        st.hotStreak = 0;
+        st.suggestedStop = { tanggal: fmtLocalDate(stopTs), time: fmtLocalTime(stopTs) };
+        st.coolSinceTs = null;
+      }
+    } else {
+      st.coolSinceTs = null;
+    }
+  }
+  return st;
+}
+
+function runProdDetectSelfTest() {
+  const baseTs = new Date("2026-12-15T08:00:00").getTime();
+  const min = 60 * 1000;
+  const results = [];
+
+  // Skenario 1: Start Pagi (suhu naik >= 130°C berturut-turut)
+  let s = defaultLineProdState();
+  s = evaluateProdTransition(s, { ts: baseTs, maxTt1: 90, maxTt2: 65, fuelOn: false, baleIncreased: false });
+  s = evaluateProdTransition(s, { ts: baseTs + 1 * min, maxTt1: 135, maxTt2: 110, fuelOn: true, baleIncreased: false });
+  s = evaluateProdTransition(s, { ts: baseTs + 2 * min, maxTt1: 148, maxTt2: 125, fuelOn: true, baleIncreased: false });
+  results.push({
+    name: "1. Deteksi Start Pagi (suhu naik >= 130°C)",
+    pass: s.isRunning === true && Boolean(s.suggestedStart),
+    detail: `isRunning=${s.isRunning}, suggestedStart=${s.suggestedStart?.time || "-"}`,
+  });
+
+  // Skenario 2: Jeda Istirahat / Downtime 20 menit (suhu turun ke 105°C lalu naik lagi) -> TIDAK boleh Stop
+  s = evaluateProdTransition(s, { ts: baseTs + 240 * min, maxTt1: 105, maxTt2: 85, fuelOn: false, baleIncreased: false });
+  s = evaluateProdTransition(s, { ts: baseTs + 255 * min, maxTt1: 102, maxTt2: 82, fuelOn: false, baleIncreased: false });
+  s = evaluateProdTransition(s, { ts: baseTs + 260 * min, maxTt1: 145, maxTt2: 118, fuelOn: true, baleIncreased: false });
+  results.push({
+    name: "2. Anti-False-Stop saat Istirahat / Downtime (< 30 mnt)",
+    pass: s.isRunning === true && s.suggestedStop === null,
+    detail: `isRunning=${s.isRunning}, suggestedStop=${s.suggestedStop || "null"}`,
+  });
+
+  // Skenario 3: Selesai Produksi Malam (suhu < 110°C & Fuel OFF selama >= 30 menit) -> Stop tercatat mundur
+  const lastActive = baseTs + 260 * min;
+  s = evaluateProdTransition(s, { ts: baseTs + 900 * min, maxTt1: 105, maxTt2: 80, fuelOn: false, baleIncreased: false });
+  s = evaluateProdTransition(s, { ts: baseTs + 931 * min, maxTt1: 88, maxTt2: 68, fuelOn: false, baleIncreased: false });
+  results.push({
+    name: "3. Deteksi Stop Malam setelah Cooldown 30 mnt",
+    pass: s.isRunning === false && Boolean(s.suggestedStop) && s.suggestedStop.time === fmtLocalTime(lastActive),
+    detail: `isRunning=${s.isRunning}, suggestedStop=${s.suggestedStop?.time || "-"}`,
+  });
+
+  const passed = results.filter((r) => r.pass).length;
+  return { passed, total: results.length, results };
+}
+
 // Persistent Playwright browser state
 let sharedBrowser = null;
 let sharedContext = null;
@@ -216,6 +369,78 @@ async function supabaseServerRest(endpointPath, options = {}) {
     throw new Error((data && (data.message || data.error)) || `Supabase HTTP ${res.status}`);
   }
   return data;
+}
+
+function calcDurationMinutesServer(sDate, sTime, eDate, eTime) {
+  if (!sDate || !sTime || !eDate || !eTime) return null;
+  const start = new Date(`${sDate}T${sTime.length === 5 ? sTime + ":00" : sTime}`);
+  const end = new Date(`${eDate}T${eTime.length === 5 ? eTime + ":00" : eTime}`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  const diff = Math.round((end - start) / 60000);
+  return diff < 0 ? 0 : diff;
+}
+
+async function autoSyncProdSessionToSupabase(ln, prevSt, nextSt) {
+  if (!SUPABASE_CFG.url || !SUPABASE_CFG.key) return;
+  try {
+    // 1. Jika baru saja terdeteksi Stop (atau sebelum Start baru muncul saat masih ada sesi terbuka)
+    const justStopped = prevSt.isRunning && !nextSt.isRunning && nextSt.suggestedStop;
+    const justStarted = !prevSt.isRunning && nextSt.isRunning && nextSt.suggestedStart;
+
+    if (justStopped) {
+      const openRows = (await supabaseServerRest(`production_sessions?line=eq.${ln}&waktu_selesai=eq.&order=id.desc&limit=1`)) || [];
+      if (openRows.length > 0) {
+        const open = openRows[0];
+        const dur = calcDurationMinutesServer(open.tanggal, open.waktu_mulai, nextSt.suggestedStop.tanggal, nextSt.suggestedStop.time);
+        await supabaseServerRest(`production_sessions?id=eq.${open.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            waktu_selesai: nextSt.suggestedStop.time,
+            durasi_menit: dur,
+          }),
+        });
+        console.log(`[SCADA] Auto-Stop sesi produksi Line ${ln} (#${open.id}) -> ${nextSt.suggestedStop.time}`);
+      }
+    }
+
+    if (justStarted) {
+      // Pastikan tidak ada sesi terbuka sebelumnya; jika ada dari hari sebelumnya, tutup dulu
+      const openRows = (await supabaseServerRest(`production_sessions?line=eq.${ln}&waktu_selesai=eq.&order=id.desc&limit=1`)) || [];
+      if (openRows.length > 0) {
+        const open = openRows[0];
+        if (open.tanggal !== nextSt.suggestedStart.tanggal) {
+          const fallbackStop = prevSt.suggestedStop || { tanggal: open.tanggal, time: "23:59:00" };
+          const dur = calcDurationMinutesServer(open.tanggal, open.waktu_mulai, fallbackStop.tanggal, fallbackStop.time);
+          await supabaseServerRest(`production_sessions?id=eq.${open.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ waktu_selesai: fallbackStop.time, durasi_menit: dur }),
+          });
+          console.log(`[SCADA] Auto-Close sesi lama Line ${ln} (#${open.id}) sebelum Start baru`);
+        } else {
+          return; // Sudah ada sesi berjalan hari ini
+        }
+      }
+      const todayRows = (await supabaseServerRest(`production_sessions?tanggal=eq.${nextSt.suggestedStart.tanggal}&line=eq.${ln}&select=id&limit=1`)) || [];
+      if (todayRows.length === 0) {
+        await supabaseServerRest("production_sessions", {
+          method: "POST",
+          body: JSON.stringify({
+            tanggal: nextSt.suggestedStart.tanggal,
+            line: ln,
+            shift: "",
+            waktu_mulai: nextSt.suggestedStart.time,
+            waktu_selesai: "",
+            durasi_menit: null,
+            catatan: "Auto-sync SCADA",
+            created_by: "SCADA Auto",
+          }),
+        });
+        console.log(`[SCADA] Auto-Start sesi produksi Line ${ln} -> ${nextSt.suggestedStart.time}`);
+      }
+    }
+  } catch (err) {
+    console.warn(`[SCADA] Gagal auto-sync sesi produksi Line ${ln}:`, err.message);
+  }
 }
 
 async function syncScadaBaleToSupabase(scadaData) {
@@ -346,17 +571,26 @@ async function scrapeOutputBall() {
     // Beri jeda agar angka live dari SignalR/Blazor Server selesai ter-render
     await page.waitForTimeout(1200);
 
-    const readCurrentTabOutputBall = async () => {
+    const readCurrentTabTelemetry = async () => {
       return page.evaluate(() => {
         const allEls = Array.from(document.querySelectorAll("*"));
         const labelEl = allEls.find(
           (el) => el.children.length === 0 && /^OUTPUT\s+BALL$/i.test((el.textContent || "").trim())
         );
-        if (!labelEl) return null;
-        const card = labelEl.parentElement;
-        const cardText = card ? card.innerText : "";
-        const m = cardText.match(/OUTPUT\s+BALL[\s\S]*?(\d+(?:[.,]\d+)?)/i);
-        return m ? Number(m[1].replace(/,/g, "")) : null;
+        let outputBall = null;
+        if (labelEl) {
+          const card = labelEl.parentElement;
+          const cardText = card ? card.innerText : "";
+          const m = cardText.match(/OUTPUT\s+BALL[\s\S]*?(\d+(?:[.,]\d+)?)/i);
+          outputBall = m ? Number(m[1].replace(/,/g, "")) : null;
+        }
+        const bodyText = document.body?.innerText || "";
+        const tt1Matches = [...bodyText.matchAll(/\bTT1\s+(\d+(?:[.,]\d+)?)\s*°C/gi)].map((m) => Number(m[1].replace(/,/g, "")));
+        const tt2Matches = [...bodyText.matchAll(/\bTT2\s+(\d+(?:[.,]\d+)?)\s*°C/gi)].map((m) => Number(m[1].replace(/,/g, "")));
+        const maxTt1 = tt1Matches.length > 0 ? Math.max(...tt1Matches) : 0;
+        const maxTt2 = tt2Matches.length > 0 ? Math.max(...tt2Matches) : 0;
+        const fuelOn = /Conveyor\s+RD[12]?\s+Fuel\s+ON/i.test(bodyText);
+        return { outputBall, maxTt1, maxTt2, fuelOn };
       });
     };
 
@@ -365,23 +599,26 @@ async function scrapeOutputBall() {
       await tab1.click();
       await page.waitForTimeout(600);
     }
-    const line1 = await readCurrentTabOutputBall();
+    const tel1 = await readCurrentTabTelemetry();
+    const line1 = tel1.outputBall;
 
-    let line2 = null;
+    let tel2 = { outputBall: null, maxTt1: 0, maxTt2: 0, fuelOn: false };
     const tab2 = page.locator('button:has-text("Line 2"), [role="tab"]:has-text("Line 2")').first();
     if (await tab2.isVisible().catch(() => false)) {
       await tab2.click();
       await page.waitForTimeout(700);
-      line2 = await readCurrentTabOutputBall();
+      tel2 = await readCurrentTabTelemetry();
     }
+    const line2 = tel2.outputBall;
 
-    let line3 = null;
+    let tel3 = { outputBall: null, maxTt1: 0, maxTt2: 0, fuelOn: false };
     const tab3 = page.locator('button:has-text("Line 3"), [role="tab"]:has-text("Line 3")').first();
     if (await tab3.isVisible().catch(() => false)) {
       await tab3.click();
       await page.waitForTimeout(700);
-      line3 = await readCurrentTabOutputBall();
+      tel3 = await readCurrentTabTelemetry();
     }
+    const line3 = tel3.outputBall;
 
     const validNums = [line1, line2, line3].filter((v) => v !== null && !Number.isNaN(v));
     const outputBall = validNums.length > 0 ? validNums.reduce((a, b) => a + b, 0) : null;
@@ -404,7 +641,27 @@ async function scrapeOutputBall() {
       updatedAt: new Date().toISOString(),
     };
 
+    const prevLinesSnapshot = lastSeenLines ? { ...lastSeenLines } : null;
     recordBaleIncrements(freshData.lines);
+    const nowTs = Date.now();
+    const tels = { "1": tel1, "2": tel2, "3": tel3 };
+    for (const ln of ["1", "2", "3"]) {
+      const curBale = Number(freshData.lines[`line${ln}`]);
+      const prevBale = prevLinesSnapshot ? Number(prevLinesSnapshot[`line${ln}`]) : NaN;
+      const baleIncreased = Number.isFinite(curBale) && Number.isFinite(prevBale) && curBale > prevBale && curBale - prevBale <= 50;
+      const prevSt = prodDetectState[ln];
+      const nextSt = evaluateProdTransition(prevSt, {
+        ts: nowTs,
+        maxTt1: tels[ln].maxTt1,
+        maxTt2: tels[ln].maxTt2,
+        fuelOn: tels[ln].fuelOn,
+        baleIncreased,
+      });
+      prodDetectState[ln] = nextSt;
+      await autoSyncProdSessionToSupabase(ln, prevSt, nextSt);
+    }
+    saveProdDetectState(prodDetectState);
+
     const serverSynced = await syncScadaBaleToSupabase(freshData);
     return {
       ...freshData,
@@ -412,6 +669,7 @@ async function scrapeOutputBall() {
       autoBale: autoBaleConfig,
       todayBaleRows: latestTodayBaleRows,
       liveCapacity: computeLiveCapacity(),
+      prodDetect: prodDetectState,
     };
   } catch (err) {
     // Reset browser session jika terjadi crash/timeout agar percobaan berikutnya bersih
@@ -428,6 +686,7 @@ async function getScadaData(forceRefresh = false) {
       autoBale: autoBaleConfig,
       todayBaleRows: latestTodayBaleRows,
       liveCapacity: computeLiveCapacity(),
+      prodDetect: prodDetectState,
     };
   }
   if (!inFlightPromise) {
@@ -495,6 +754,44 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       sendJson(res, 500, { ok: false, error: err.message });
     }
+    return;
+  }
+
+  if (reqUrl.pathname === "/api/scada/test-prod-detect" && (req.method === "GET" || req.method === "POST")) {
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (body && ("maxTt1" in body || "maxTt2" in body)) {
+          const baseTs = Date.now();
+          const mins = Math.max(0, Number(body.minutesElapsed) || 0);
+          let st = defaultLineProdState();
+          if (body.initialRunning) {
+            st.isRunning = true;
+            st.hotStreak = PROD_THRESHOLDS.START_STREAK;
+            st.suggestedStart = { tanggal: fmtLocalDate(baseTs - 3600 * 1000), time: fmtLocalTime(baseTs - 3600 * 1000) };
+            st.lastActiveTs = baseTs;
+          }
+          const r = {
+            ts: baseTs,
+            maxTt1: Number(body.maxTt1) || 0,
+            maxTt2: Number(body.maxTt2) || 0,
+            fuelOn: Boolean(body.fuelOn),
+            baleIncreased: Boolean(body.baleIncreased),
+          };
+          st = evaluateProdTransition(st, r);
+          if (mins > 0) {
+            st = evaluateProdTransition(st, { ...r, ts: baseTs + mins * 60 * 1000 });
+          }
+          sendJson(res, 200, { ok: true, mode: "simulate", state: st });
+          return;
+        }
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+        return;
+      }
+    }
+    const report = runProdDetectSelfTest();
+    sendJson(res, 200, { ok: true, mode: "selftest", ...report });
     return;
   }
 

@@ -3493,7 +3493,172 @@ function renderProdWidget() {
   const runningOnSel = todaySessions.find((s) => String(s.line) === String(selLine) && !s.waktu_selesai);
   if ($("prodStartBtn")) $("prodStartBtn").classList.toggle("hidden", Boolean(runningOnSel));
   if ($("prodStopBtn")) $("prodStopBtn").classList.toggle("hidden", !runningOnSel);
+  renderProdSuggestBox();
 }
+
+function renderProdSuggestBox() {
+  const box = $("prodSuggestBox");
+  if (!box) return;
+  const detectMap = state.scadaProdDetect;
+  if (!detectMap) {
+    box.textContent = "";
+    return;
+  }
+  const todayStr = getLocalDateStr();
+  const canEdit = Boolean(state.currentUser && state.currentUser.role !== "guest");
+  const linesHtml = ["1", "2", "3"]
+    .map((ln) => {
+      const det = detectMap[ln];
+      if (!det || !det.lastTelemetry) return "";
+      const tel = det.lastTelemetry;
+      const todaySessions = (state.prodSessions || []).filter((s) => s.tanggal === todayStr && String(s.line) === ln);
+      const running = todaySessions.find((s) => !s.waktu_selesai);
+
+      let actionHtml = "";
+      if (canEdit && !running && det.suggestedStart && det.suggestedStart.tanggal === todayStr && todaySessions.length === 0) {
+        actionHtml = ` <button type="button" class="btn btn-success btn-sm" style="padding:2px 8px;font-size:11px;margin-left:6px;" onclick="applyScadaSuggestStart('${ln}','${det.suggestedStart.tanggal}','${det.suggestedStart.time}')">✅ Terapkan Start ${escapeHtml(det.suggestedStart.time)}</button>`;
+      } else if (canEdit && running && det.suggestedStop) {
+        actionHtml = ` <button type="button" class="btn btn-danger btn-sm" style="padding:2px 8px;font-size:11px;margin-left:6px;" onclick="applyScadaSuggestStop(${running.id},'${det.suggestedStop.tanggal}','${det.suggestedStop.time}')">⏹ Terapkan Stop ${escapeHtml(det.suggestedStop.time)}</button>`;
+      }
+      const stateBadge = det.isRunning ? "🔥 Aktif" : "❄️ Stand-by";
+      return `<div style="margin-top:3px;">🌡️ <strong>Line ${ln}</strong>: TT1 <strong>${tel.maxTt1}°C</strong> • TT2 <strong>${tel.maxTt2}°C</strong> • Fuel: <strong>${tel.fuelOn ? "ON" : "OFF"}</strong> (${stateBadge})${actionHtml}</div>`;
+    })
+    .filter(Boolean)
+    .join("");
+
+  box.innerHTML = linesHtml;
+}
+
+window.applyScadaSuggestStart = async function (line, tanggal, waktu_mulai) {
+  if (!state.currentUser || state.currentUser.role === "guest") return;
+  const actor = state.currentUser.full_name || state.currentUser.username || "";
+  try {
+    const rows = await supabaseRest("production_sessions", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        tanggal,
+        line,
+        shift: "",
+        waktu_mulai,
+        waktu_selesai: "",
+        durasi_menit: null,
+        catatan: "Auto-suggest SCADA",
+        created_by: actor,
+      }),
+    });
+    if (rows && rows[0]) state.prodSessions.unshift(rows[0]);
+    renderProdWidget();
+    renderLogsTable();
+    if (canViewDashboard()) renderAdminDashboard();
+    showToast(`Start produksi Line ${line} diterapkan (${waktu_mulai})`);
+  } catch (err) {
+    showToast("Gagal menerapkan saran Start: " + err.message);
+  }
+};
+
+window.applyScadaSuggestStop = async function (sessionId, tanggalSelesai, waktu_selesai) {
+  if (!state.currentUser || state.currentUser.role === "guest") return;
+  const running = (state.prodSessions || []).find((s) => Number(s.id) === Number(sessionId));
+  if (!running) return;
+  const dur = calcDurationMinutes(running.tanggal, running.waktu_mulai, tanggalSelesai, waktu_selesai);
+  try {
+    const rows = await supabaseRest(`production_sessions?id=eq.${running.id}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ waktu_selesai, durasi_menit: dur }),
+    });
+    if (rows && rows[0]) {
+      const idx = state.prodSessions.findIndex((x) => Number(x.id) === Number(running.id));
+      if (idx !== -1) state.prodSessions[idx] = rows[0];
+    }
+    renderProdWidget();
+    renderLogsTable();
+    if (canViewDashboard()) renderAdminDashboard();
+    showToast(`Stop produksi Line ${running.line} diterapkan (${waktu_selesai})`);
+  } catch (err) {
+    showToast("Gagal menerapkan saran Stop: " + err.message);
+  }
+};
+
+$("prodTestDetectBtn")?.addEventListener("click", () => {
+  $("simResultBox")?.classList.add("hidden");
+  $("prodTestModal")?.classList.remove("hidden");
+});
+
+function closeProdTestModal() {
+  $("prodTestModal")?.classList.add("hidden");
+}
+$("closeProdTestModalBtn")?.addEventListener("click", closeProdTestModal);
+$("closeProdTestFooterBtn")?.addEventListener("click", closeProdTestModal);
+
+window.fillProdSimPreset = function (preset) {
+  if (preset === "start") {
+    $("simInitialState").value = "standby";
+    $("simTt1").value = 145;
+    $("simTt2").value = 125;
+    $("simFuel").value = "true";
+    $("simBale").value = "false";
+    $("simMinutes").value = 5;
+  } else if (preset === "break") {
+    $("simInitialState").value = "running";
+    $("simTt1").value = 105;
+    $("simTt2").value = 85;
+    $("simFuel").value = "false";
+    $("simBale").value = "false";
+    $("simMinutes").value = 20;
+  } else if (preset === "stop") {
+    $("simInitialState").value = "running";
+    $("simTt1").value = 90;
+    $("simTt2").value = 70;
+    $("simFuel").value = "false";
+    $("simBale").value = "false";
+    $("simMinutes").value = 35;
+  }
+};
+
+$("runProdSimBtn")?.addEventListener("click", async () => {
+  const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  const resBox = $("simResultBox");
+  const payload = {
+    initialRunning: $("simInitialState").value === "running",
+    maxTt1: Number($("simTt1").value) || 0,
+    maxTt2: Number($("simTt2").value) || 0,
+    fuelOn: $("simFuel").value === "true",
+    baleIncreased: $("simBale").value === "true",
+    minutesElapsed: Number($("simMinutes").value) || 0,
+  };
+  try {
+    const res = await fetch(`${base}/api/scada/test-prod-detect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.ok || !json.state) throw new Error(json.error || `HTTP ${res.status}`);
+    const st = json.state;
+    let statusText = "";
+    let cls = "pfd-side";
+    if (!payload.initialRunning && st.isRunning) {
+      cls = "pfd-parallel-ok";
+      statusText = `🔥 <strong>START TERDETEKSI!</strong> Sistem menyarankan Start di jam <strong>${escapeHtml(st.suggestedStart?.time || "-")}</strong>.`;
+    } else if (payload.initialRunning && !st.isRunning && st.suggestedStop) {
+      cls = "pfd-series";
+      statusText = `⏹ <strong>STOP TERDETEKSI!</strong> Setelah cooldown ≥ 30 mnt, sistem menyarankan Stop (tercatat mundur ke aktivitas terakhir: <strong>${escapeHtml(st.suggestedStop.time)}</strong>).`;
+    } else if (payload.initialRunning && st.isRunning) {
+      cls = "pfd-parallel-ok";
+      statusText = `✅ <strong>TETAP AKTIF (Tidak Putus):</strong> Kondisi belum memenuhi syarat Stop (suhu masih hangat atau durasi dingin < 30 mnt) → jeda istirahat/downtime aman!`;
+    } else {
+      cls = "pfd-side";
+      statusText = `❄️ <strong>TETAP STAND-BY:</strong> Suhu/bale belum memenuhi syarat Start (butuh TT1 ≥ 130°C, TT2 ≥ 120°C, atau ada Bale baru).`;
+    }
+    resBox.className = `pfd-flow-banner ${cls}`;
+    resBox.innerHTML = statusText;
+  } catch (err) {
+    resBox.className = "pfd-flow-banner pfd-series";
+    resBox.textContent = "Gagal menjalankan simulasi: " + err.message;
+  }
+});
 
 async function loadProdSessions() {
   if (!isSupabaseMode()) {
@@ -3688,6 +3853,7 @@ window.deleteProdSession = async function (id) {
 // SCADA OUTPUT BALL (GET /api/scada)
 // ============================================================
 async function loadScadaOutputBall(forceRefresh = false) {
+  if (!isAdmin()) return;
   const valEl = $("scadaOutputBall");
   const timeEl = $("scadaUpdatedAt");
   const btnEl = $("scadaRefreshBtn");
@@ -3709,6 +3875,10 @@ async function loadScadaOutputBall(forceRefresh = false) {
       throw new Error(json.error || `HTTP ${res.status}`);
     }
     valEl.textContent = json.data.outputBall ?? "-";
+    if (json.data.prodDetect) {
+      state.scadaProdDetect = json.data.prodDetect;
+      renderProdSuggestBox();
+    }
     if (json.data.autoBale && typeof json.data.autoBale === "object") {
       for (const ln of ["1", "2", "3"]) {
         if (ln in json.data.autoBale) {
@@ -3747,13 +3917,9 @@ async function loadScadaOutputBall(forceRefresh = false) {
         return m > 0 ? `${m} mnt ${s} dtk` : `${s} dtk`;
       };
       if (lc && (lc.lastHourBales > 0 || lc.lastCycleSec)) {
-        const totalParts = [];
-        if (lc.lastHourBales > 0) {
-          totalParts.push(`<strong>Total: ${lc.lastHourBales} Bale/jam</strong> (${lc.lastHourTons} Ton/jam)`);
-        }
-        if (lc.lastCycleSec) {
-          totalParts.push(`⏱️ ${fmtSec(lc.lastCycleSec)}/bale (~${lc.instantTonsPerHour} Ton/jam)`);
-        }
+        const totalText = lc.lastHourBales > 0
+          ? `<strong>Total: ${lc.lastHourBales} Bale/jam (${lc.lastHourTons} Ton/jam)</strong>`
+          : `<strong>Total: 0 Bale/jam (0 Ton/jam)</strong>`;
         const lineHtml = ["1", "2", "3"]
           .map((ln) => {
             const st = lc.byLine?.[ln];
@@ -3761,12 +3927,12 @@ async function loadScadaOutputBall(forceRefresh = false) {
               return `<span class="bale-line-pill">L${ln}: -</span>`;
             }
             const rateStr = `${st.lastHourBales} Bale/jam (${st.lastHourTons} T/j)`;
-            const cycStr = st.lastCycleSec ? ` • ${fmtSec(st.lastCycleSec)}` : "";
+            const cycStr = st.lastCycleSec ? ` • Cycle: ${fmtSec(st.lastCycleSec)}` : "";
             return `<span class="bale-line-pill">L${ln}: <strong>${rateStr}</strong>${cycStr}</span>`;
           })
           .join("");
         $("scadaLiveCapacity").innerHTML =
-          `<div>⚡ Kapasitas 1 Jam Terakhir — ${totalParts.join(" &nbsp;•&nbsp; ")}</div>` +
+          `<div>⚡ Kapasitas Aktual (1 Jam Terakhir) — ${totalText}</div>` +
           `<div class="bale-line-badges" style="margin-top:4px;">${lineHtml}</div>`;
       } else {
         $("scadaLiveCapacity").textContent = "⚡ Kapasitas Aktual: Menunggu bale baru masuk untuk menghitung rate...";
@@ -3893,9 +4059,9 @@ function renderScadaAutoBaleBtn() {
 
 $("scadaRefreshBtn")?.addEventListener("click", () => loadScadaOutputBall(true));
 
-// Auto-refresh SCADA Output Ball setiap 15 detik (near real-time)
+// Auto-refresh SCADA Output Ball setiap 15 detik (near real-time, khusus Admin)
 setInterval(() => {
-  if (state.currentUser) {
+  if (state.currentUser && isAdmin()) {
     loadScadaOutputBall(false);
   }
 }, 15 * 1000);
