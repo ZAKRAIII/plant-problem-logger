@@ -2028,14 +2028,25 @@ function renderEquipTable() {
   const q = $("equipSearch").value.trim().toLowerCase();
   const lineFilter = $("equipFilterLine").value;
 
-  const rows = state.equipments.filter((eq) => {
-    if (lineFilter !== "all" && String(eq.line) !== lineFilter) return false;
-    if (q) {
-      const hay = `${eq.kode_mesin} ${eq.jenis_equipment} ${eq.line}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
+  const rows = state.equipments
+    .filter((eq) => {
+      if (lineFilter !== "all" && String(eq.line) !== lineFilter) return false;
+      if (q) {
+        const pfdNode = resolvePfdNode(eq.line, eq.kode_mesin);
+        const hay = `${eq.kode_mesin} ${eq.jenis_equipment} ${eq.line} ${pfdNode ? pfdNode.stageLabel : ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const la = String(a.line);
+      const lb = String(b.line);
+      if (la !== lb) return Number(la) - Number(lb) || la.localeCompare(lb);
+      const oa = resolvePfdNode(la, a.kode_mesin)?.order ?? 999;
+      const ob = resolvePfdNode(lb, b.kode_mesin)?.order ?? 999;
+      if (oa !== ob) return oa - ob;
+      return Number(a.id) - Number(b.id);
+    });
 
   $("equipCount").textContent = rows.length;
   $("equipTableBody").innerHTML = rows
@@ -2044,12 +2055,16 @@ function renderEquipTable() {
         eq.is_active !== false
           ? `<span class="badge badge-resolved">Aktif</span>`
           : `<span class="badge badge-inactive">Non-aktif</span>`;
+      const pfdNode = resolvePfdNode(eq.line, eq.kode_mesin);
+      const stageSub = pfdNode
+        ? `<div class="muted" style="font-size:11px;margin-top:2px;">PFD #${pfdNode.order} • ${escapeHtml(pfdNode.stageLabel)}</div>`
+        : "";
       return `
         <tr>
           <td class="mono">${eq.id}</td>
           <td>Line ${escapeHtml(eq.line)}</td>
           <td class="mono"><strong>${escapeHtml(eq.kode_mesin)}</strong></td>
-          <td>${escapeHtml(eq.jenis_equipment)}</td>
+          <td>${escapeHtml(eq.jenis_equipment)}${stageSub}</td>
           <td>${activeBadge}</td>
           <td>
             <button type="button" class="btn btn-ghost btn-sm" onclick="openEditEquipModal(${eq.id})">Edit</button>
