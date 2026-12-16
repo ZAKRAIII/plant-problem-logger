@@ -19,7 +19,9 @@ if (fs.existsSync(envPath)) {
 
 const PORT = Number(process.env.PORT || 3001);
 const SCADA_URL = "https://dashboard.rdfjakarta.id/scada";
+const TIMBANGAN_URL = "https://dashboard.rdfjakarta.id/timbangan";
 const CACHE_TTL_MS = 15 * 1000; // 15 detik (near real-time)
+const TIMBANGAN_TTL_MS = 5 * 60 * 1000; // 5 menit
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = path.join(__dirname, "data");
 const AUTO_BALE_CFG_PATH = path.join(DATA_DIR, "scada-auto-bale.json");
@@ -82,6 +84,9 @@ let inFlightPromise = null;
 let cachedYesterday = null;
 let cachedYesterdayAt = 0;
 let cachedYesterdayDate = "";
+let cachedTimbangan = null;
+let cachedTimbanganAt = 0;
+let timbanganInFlight = null;
 let latestTodayBaleRows = [];
 let lastSeenLines = null;
 
@@ -737,6 +742,136 @@ async function getScadaData(forceRefresh = false) {
   return inFlightPromise;
 }
 
+// ============================================================
+// TIMBANGAN SCRAPER & SYNC (GET /api/timbangan)
+// ============================================================
+async function scrapeTimbangan() {
+  const email = process.env.RDF_EMAIL;
+  const password = process.env.RDF_PASSWORD;
+  if (!email || !password) {
+    throw new Error("Environment variable RDF_EMAIL dan RDF_PASSWORD belum diisi di .env.");
+  }
+
+  const page = await ensureScadaPage();
+  await page.goto(TIMBANGAN_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForTimeout(1000);
+  const hasPasswordInput = await page.locator('input[type="password"]').first().isVisible().catch(() => false);
+  if (hasPasswordInput) {
+    await page.locator('input[type="email"], input[name*="email" i], input[name*="user" i], input[type="text"]').first().fill(email);
+    await page.locator('input[type="password"]').first().fill(password);
+    await Promise.all([
+      page.waitForLoadState("networkidle", { timeout: 30000 }).catch(() => {}),
+      page.locator('button[type="submit"], input[type="submit"], button:has-text("Login"), button:has-text("Masuk")').first().click(),
+    ]);
+    if (!page.url().includes("/timbangan")) {
+      await page.goto(TIMBANGAN_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
+    }
+  }
+
+  await page.waitForFunction(
+    () => (document.body?.innerText || "").includes("Dashboard Timbangan"),
+    null,
+    { timeout: 30000 }
+  );
+  await page.waitForTimeout(1500);
+
+  const parsed = await page.evaluate(() => {
+    const text = document.body?.innerText || "";
+    const numId = (s) => {
+      if (!s) return 0;
+      return Number(String(s).replace(/\./g, "").replace(/,/g, ".")) || 0;
+    };
+    const matchLine = (ln) => {
+      const m = text.match(new RegExp(`Sampah\\s+Line\\s+${ln}\\s*\\n\\s*([\\d.]+)\\s*kg\\s*\\n\\s*(\\d+)\\s*ritase`, "i"));
+      return m ? { kg: numId(m[1]), rit: Number(m[2]) || 0 } : { kg: 0, rit: 0 };
+    };
+    const mTon = text.match(/Tonase Hari Ini\s*\n\s*([\d.]+)\s*kg/i);
+    const mRit = text.match(/Total Ritase Hari Ini\s*\n\s*(\d+)\s*Rit/i);
+    const mDwell = text.match(/Rata-rata Dwelling Time\s*\n\s*([\d.,]+)\s*Min/i);
+    const mRes = text.match(/Residu Zona\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
+    const mRdf = text.match(/RDF Indocement\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
+    const mB3 = text.match(/Limbah B3\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
+
+    return {
+      totalKg: mTon ? numId(mTon[1]) : 0,
+      totalRit: mRit ? Number(mRit[1]) || 0 : 0,
+      dwellingMin: mDwell ? numId(mDwell[1]) : null,
+      lines: {
+        "1": matchLine(1),
+        "2": matchLine(2),
+        "3": matchLine(3),
+      },
+      outputs: {
+        residuKg: mRes ? numId(mRes[1]) : 0,
+        rdfKg: mRdf ? numId(mRdf[1]) : 0,
+        b3Kg: mB3 ? numId(mB3[1]) : 0,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+  });
+
+  // Best-effort sync ke tabel timbangan_daily_summary jika sudah dibuat di Supabase
+  if (SUPABASE_CFG.url && SUPABASE_CFG.key) {
+    const todayCal = fmtLocalDate(Date.now());
+    const rowsToSave = [
+      ...["1", "2", "3"].map((ln) => ({
+        tanggal: todayCal,
+        line: ln,
+        input_kg: parsed.lines[ln].kg,
+        input_rit: parsed.lines[ln].rit,
+        residu_out_kg: 0,
+        rdf_out_kg: 0,
+        b3_out_kg: 0,
+        dwelling_min: parsed.dwellingMin,
+        updated_at: parsed.updatedAt,
+        updated_by: "Timbangan Sync",
+      })),
+      {
+        tanggal: todayCal,
+        line: "ALL",
+        input_kg: parsed.totalKg,
+        input_rit: parsed.totalRit,
+        residu_out_kg: parsed.outputs.residuKg,
+        rdf_out_kg: parsed.outputs.rdfKg,
+        b3_out_kg: parsed.outputs.b3Kg,
+        dwelling_min: parsed.dwellingMin,
+        updated_at: parsed.updatedAt,
+        updated_by: "Timbangan Sync",
+      },
+    ];
+    try {
+      await supabaseServerRest("timbangan_daily_summary?on_conflict=tanggal,line", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates" },
+        body: JSON.stringify(rowsToSave),
+      });
+    } catch (err) {
+      console.warn("[TIMBANGAN] Skip sync Supabase (tabel belum dibuat / error):", err.message);
+    }
+  }
+
+  return parsed;
+}
+
+async function getTimbanganData(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedTimbangan && now - cachedTimbanganAt < TIMBANGAN_TTL_MS) {
+    return cachedTimbangan;
+  }
+  if (!timbanganInFlight) {
+    timbanganInFlight = scrapeTimbangan()
+      .then((data) => {
+        cachedTimbangan = data;
+        cachedTimbanganAt = Date.now();
+        return data;
+      })
+      .finally(() => {
+        timbanganInFlight = null;
+      });
+  }
+  return timbanganInFlight;
+}
+
 function sendJson(res, status, payload) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
@@ -784,6 +919,17 @@ const server = http.createServer(async (req, res) => {
     try {
       const force = reqUrl.searchParams.get("refresh") === "1";
       const data = await getScadaData(force);
+      sendJson(res, 200, { ok: true, data });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err.message });
+    }
+    return;
+  }
+
+  if (reqUrl.pathname === "/api/timbangan" && req.method === "GET") {
+    try {
+      const force = reqUrl.searchParams.get("refresh") === "1";
+      const data = await getTimbanganData(force);
       sendJson(res, 200, { ok: true, data });
     } catch (err) {
       sendJson(res, 500, { ok: false, error: err.message });

@@ -11,6 +11,8 @@ const state = {
   baleToday: { tanggal: "", total_bale: 0, updated_at: "", updated_by: "" },
   baleHistory: [],
   prodSessions: [],
+  timbanganHistory: [],
+  bunkerCalibrations: [],
   logsPage: 1,
   dashReportPage: 1,
   formReportMedia: [],
@@ -1583,6 +1585,187 @@ function renderLogsTable() {
   $(id).addEventListener("change", onFilterChange);
 });
 
+$("refreshTimbanganBtn")?.addEventListener("click", () => loadTimbanganData(true));
+
+async function loadTimbanganData(forceRefresh = false) {
+  if (!isAdmin()) return;
+  const btn = $("refreshTimbanganBtn");
+  const updEl = $("timbanganUpdatedAt");
+  const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Memuat...";
+  }
+  try {
+    const res = await fetch(`${base}/api/timbangan${forceRefresh ? "?refresh=1" : ""}`, {
+      headers: { "ngrok-skip-browser-warning": "true" },
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok || !json.data) throw new Error(json.error || `HTTP ${res.status}`);
+    state.timbanganLive = json.data;
+    const upd = json.data.updatedAt
+      ? new Date(json.data.updatedAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" })
+      : "-";
+    if (updEl) updEl.textContent = `Update Timbangan: ${upd} • Dwelling: ${json.data.dwellingMin ?? "-"} mnt`;
+    renderDashTimbangan();
+  } catch (err) {
+    if (updEl) updEl.textContent = `Timbangan tidak terhubung (${err.message})`;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Refresh Timbangan";
+    }
+  }
+}
+
+function renderDashTimbangan() {
+  const stripEl = $("timbanganSummaryStrip");
+  const tbody = $("dashTimbanganTableBody");
+  if (!tbody) return;
+
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const lineFilter = $("dashFilterLine")?.value || "all";
+  const todayStr = getLocalDateStr();
+  const live = state.timbanganLive;
+
+  const histRows = (state.timbanganHistory || []).filter((r) => {
+    if (dFrom && r.tanggal < dFrom) return false;
+    if (dTo && r.tanggal > dTo) return false;
+    return true;
+  });
+
+  const byDateLine = new Map();
+  for (const r of histRows) {
+    byDateLine.set(`${r.tanggal}|${r.line}`, r);
+  }
+  if (live && (!dFrom || todayStr >= dFrom) && (!dTo || todayStr <= dTo)) {
+    for (const ln of ["1", "2", "3"]) {
+      byDateLine.set(`${todayStr}|${ln}`, {
+        tanggal: todayStr,
+        line: ln,
+        input_kg: live.lines?.[ln]?.kg || 0,
+        input_rit: live.lines?.[ln]?.rit || 0,
+      });
+    }
+    byDateLine.set(`${todayStr}|ALL`, {
+      tanggal: todayStr,
+      line: "ALL",
+      input_kg: live.totalKg || 0,
+      input_rit: live.totalRit || 0,
+      residu_out_kg: live.outputs?.residuKg || 0,
+      rdf_out_kg: live.outputs?.rdfKg || 0,
+      dwelling_min: live.dwellingMin,
+    });
+  }
+
+  const allMerged = Array.from(byDateLine.values());
+  if (allMerged.length === 0) {
+    if (stripEl) stripEl.innerHTML = "";
+    tbody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px;">Belum ada data timbangan pada rentang filter ini. Klik "Refresh Timbangan" atau isi histori DB.</td></tr>`;
+    return;
+  }
+
+  const allSummaryRows = allMerged.filter((r) => r.line === "ALL");
+  const totalInKg = allSummaryRows.reduce((s, r) => s + (Number(r.input_kg) || 0), 0);
+  const totalRit = allSummaryRows.reduce((s, r) => s + (Number(r.input_rit) || 0), 0);
+  const totalResKg = allSummaryRows.reduce((s, r) => s + (Number(r.residu_out_kg) || 0), 0);
+  const totalRdfOutKg = allSummaryRows.reduce((s, r) => s + (Number(r.rdf_out_kg) || 0), 0);
+  const dwellVals = allSummaryRows.map((r) => Number(r.dwelling_min)).filter((v) => Number.isFinite(v) && v > 0);
+  const avgDwell = dwellVals.length > 0 ? (dwellVals.reduce((a, b) => a + b, 0) / dwellVals.length).toFixed(1) : "-";
+
+  const baleFiltered = getFilteredBaleHistory();
+  const totalActBales = baleFiltered.reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
+  const totalActRdfKg = totalActBales * 800;
+
+  if (stripEl) {
+    const inTon = (totalInKg / 1000).toFixed(1);
+    const resTon = (totalResKg / 1000).toFixed(1);
+    const actRdfTon = (totalActRdfKg / 1000).toFixed(1);
+    const resRatio = totalInKg > 0 ? ((totalResKg / totalInKg) * 100).toFixed(1) : "0.0";
+    const actRdfRatio = totalInKg > 0 ? ((totalActRdfKg / totalInKg) * 100).toFixed(1) : "0.0";
+    stripEl.innerHTML = `
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Total Input Timbangan</div>
+        <div style="font-size:17px;font-weight:700;">${inTon} Ton <span class="muted" style="font-size:11px;">(${totalRit} rit)</span></div>
+      </div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Residu Keluar (Timbangan)</div>
+        <div style="font-size:17px;font-weight:700;color:#d97706;">${resTon} Ton <span class="muted" style="font-size:11px;">(${resRatio}%)</span></div>
+      </div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Aktual Produksi RDF (SCADA)</div>
+        <div style="font-size:17px;font-weight:700;color:#10b981;">${actRdfTon} Ton <span class="muted" style="font-size:11px;">(${actRdfRatio}%)</span></div>
+      </div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Rata-rata Dwelling Time</div>
+        <div style="font-size:17px;font-weight:700;">${avgDwell} mnt</div>
+      </div>
+    `;
+  }
+
+  const targetLines = lineFilter !== "all" && ["1", "2", "3"].includes(lineFilter) ? [lineFilter] : ["1", "2", "3"];
+  tbody.innerHTML = targetLines.map((ln) => {
+    const lineRows = allMerged.filter((r) => String(r.line) === ln);
+    const inKg = lineRows.reduce((s, r) => s + (Number(r.input_kg) || 0), 0);
+    const inRit = lineRows.reduce((s, r) => s + (Number(r.input_rit) || 0), 0);
+    const estMinBale = Math.round((inKg * 0.65) / 800);
+    const estMaxBale = Math.round((inKg * 0.70) / 800);
+    const estRdfMidTon = ((inKg * 0.675) / 1000).toFixed(1);
+
+    const actBales = baleFiltered
+      .filter((r) => String(r.line || "1") === ln)
+      .reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
+    const actKg = actBales * 800;
+    const processedEstKg = Math.round(actKg / 0.675);
+    const deltaBunkerKg = inKg - processedEstKg;
+    const deltaTon = (deltaBunkerKg / 1000).toFixed(1);
+    const deltaBadge = deltaBunkerKg >= 0
+      ? `<span class="badge badge-resolved">+${deltaTon} Ton (Naik)</span>`
+      : `<span class="badge badge-moderate">${deltaTon} Ton (Pakai Stok)</span>`;
+    const yieldPct = inKg > 0 ? `${((actKg / inKg) * 100).toFixed(1)}%` : "-";
+
+    const refEnd = dTo || todayStr;
+    const cal = (state.bunkerCalibrations || []).find((c) => String(c.line) === ln && c.tanggal <= refEnd);
+    let saldoStr = `<span class="muted">-</span>`;
+    if (cal) {
+      const inSince = (state.timbanganHistory || [])
+        .filter((r) => String(r.line) === ln && r.tanggal >= cal.tanggal && r.tanggal <= refEnd)
+        .reduce((s, r) => s + (Number(r.input_kg) || 0), 0);
+      const baleSince = (state.baleHistory || [])
+        .filter((r) => String(r.line || "1") === ln && r.tanggal >= cal.tanggal && r.tanggal <= refEnd)
+        .reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
+      const procSince = Math.round((baleSince * 800) / 0.675);
+      const saldoKg = Math.max(0, (Number(cal.stok_awal_kg) || 0) + inSince - procSince);
+      saldoStr = `<strong>${(saldoKg / 1000).toFixed(1)} Ton</strong><div class="muted" style="font-size:10px;">sejak ${escapeHtml(cal.tanggal)}</div>`;
+    }
+
+    return `
+      <tr>
+        <td><strong>Line ${ln}</strong></td>
+        <td class="mono">${(inKg / 1000).toFixed(1)} Ton <span class="muted">(${inRit} rit)</span></td>
+        <td class="mono">${estRdfMidTon} Ton <span class="muted">(${estMinBale}–${estMaxBale} Bale)</span></td>
+        <td class="mono"><strong>${actBales} Bale</strong> <span class="muted">(${(actKg / 1000).toFixed(1)} Ton)</span></td>
+        <td class="mono">${(processedEstKg / 1000).toFixed(1)} Ton</td>
+        <td>${deltaBadge}</td>
+        <td class="mono">${saldoStr}</td>
+        <td class="mono"><strong>${yieldPct}</strong></td>
+      </tr>
+    `;
+  }).join("");
+}
+
+document.addEventListener("click", (e) => {
+  const tip = e.target.closest?.(".info-tip");
+  document.querySelectorAll(".info-tip.active").forEach((el) => {
+    if (el !== tip) el.classList.remove("active");
+  });
+  if (tip) {
+    e.stopPropagation();
+    tip.classList.toggle("active");
+  }
+});
+
 $("dashToggleChartBtn")?.addEventListener("click", () => {
   const sec = $("dashChartsSection");
   if (!sec) return;
@@ -2570,6 +2753,12 @@ function applyDashPreset(preset) {
 
   if ($("dashDateFrom")) $("dashDateFrom").value = from;
   if ($("dashDateTo")) $("dashDateTo").value = to;
+  if (typeof dashRangePicker !== "undefined" && dashRangePicker) {
+    if (from && to) dashRangePicker.setDate([from, to], false);
+    else dashRangePicker.clear(false);
+  } else if ($("dashDateRange")) {
+    $("dashDateRange").value = from && to ? (from === to ? from : `${from} s/d ${to}`) : "Semua Waktu";
+  }
   if ($("dashPeriodLabel")) $("dashPeriodLabel").textContent = `Periode: ${label}`;
 
   document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
@@ -2681,6 +2870,7 @@ function renderAdminDashboard() {
 
   lastDashData = { rows, baleRows, prodRows };
   if (dashChartsVisible) renderDashCharts();
+  renderDashTimbangan();
 
   renderDashBaleTable(baleRows);
   renderDashProdTable(prodRows);
@@ -2818,15 +3008,25 @@ document.querySelectorAll("#dashPresets .preset-btn").forEach((btn) => {
   });
 });
 
-["dashDateFrom", "dashDateTo"].forEach((id) => {
-  $(id)?.addEventListener("change", () => {
-    document.querySelectorAll("#dashPresets .preset-btn").forEach((b) => b.classList.remove("active"));
-    const from = $("dashDateFrom").value || "...";
-    const to = $("dashDateTo").value || "...";
-    $("dashPeriodLabel").textContent = `Periode: Custom (${from} s/d ${to})`;
-    renderAdminDashboard();
+let dashRangePicker = null;
+if (typeof flatpickr !== "undefined" && $("dashDateRange")) {
+  dashRangePicker = flatpickr($("dashDateRange"), {
+    mode: "range",
+    dateFormat: "Y-m-d",
+    locale: { rangeSeparator: " s/d " },
+    onClose(selectedDates) {
+      if (selectedDates.length === 0) return;
+      const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const from = fmt(selectedDates[0]);
+      const to = fmt(selectedDates[selectedDates.length - 1]);
+      if ($("dashDateFrom")) $("dashDateFrom").value = from;
+      if ($("dashDateTo")) $("dashDateTo").value = to;
+      document.querySelectorAll("#dashPresets .preset-btn").forEach((b) => b.classList.remove("active"));
+      if ($("dashPeriodLabel")) $("dashPeriodLabel").textContent = `Periode: Custom (${from} s/d ${to})`;
+      renderAdminDashboard();
+    },
   });
-});
+}
 
 ["dashFilterLine", "dashFilterShift", "dashFilterProgress", "dashFilterMinDuration", "dashFilterImpact"].forEach((id) => {
   $(id)?.addEventListener("change", renderAdminDashboard);
@@ -3677,6 +3877,66 @@ async function loadProdSessions() {
   renderLogsTable();
 }
 
+async function loadTimbanganHistory() {
+  if (!isSupabaseMode()) {
+    state.timbanganHistory = [];
+    state.bunkerCalibrations = [];
+    return;
+  }
+  try {
+    const [rows, cals] = await Promise.all([
+      supabaseFetchAll("timbangan_daily_summary?select=*&order=tanggal.desc,line.asc", 5000),
+      supabaseRest("bunker_calibrations?select=*&order=tanggal.desc").catch(() => []),
+    ]);
+    state.timbanganHistory = rows || [];
+    state.bunkerCalibrations = cals || [];
+  } catch (err) {
+    console.warn("Timbangan history load (tabel belum dibuat?):", err.message);
+    state.timbanganHistory = [];
+    state.bunkerCalibrations = [];
+  }
+  if (canViewDashboard()) renderDashTimbangan();
+}
+
+$("openBunkerCalBtn")?.addEventListener("click", () => {
+  if (!isAdmin()) return;
+  $("bcTanggal").value = getLocalDateStr();
+  $("bcStokTon").value = "0";
+  $("bcCatatan").value = "";
+  $("bunkerCalModal")?.classList.remove("hidden");
+});
+function closeBunkerCalModal() { $("bunkerCalModal")?.classList.add("hidden"); }
+$("closeBunkerCalBtn")?.addEventListener("click", closeBunkerCalModal);
+$("cancelBunkerCalBtn")?.addEventListener("click", closeBunkerCalModal);
+$("bcZeroBtn")?.addEventListener("click", () => { if ($("bcStokTon")) $("bcStokTon").value = "0"; });
+
+$("bunkerCalForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!isAdmin()) return;
+  const tanggal = $("bcTanggal").value;
+  const line = $("bcLine").value;
+  const stok_awal_kg = Math.round((Number($("bcStokTon").value) || 0) * 1000);
+  const catatan = $("bcCatatan").value.trim();
+  const actor = state.currentUser?.full_name || state.currentUser?.username || "";
+  try {
+    const rows = await supabaseRest("bunker_calibrations?on_conflict=tanggal,line", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify({ tanggal, line, stok_awal_kg, catatan, created_by: actor }),
+    });
+    if (rows && rows[0]) {
+      const idx = state.bunkerCalibrations.findIndex((c) => c.tanggal === tanggal && String(c.line) === String(line));
+      if (idx !== -1) state.bunkerCalibrations[idx] = rows[0];
+      else state.bunkerCalibrations.unshift(rows[0]);
+    }
+    closeBunkerCalModal();
+    renderDashTimbangan();
+    showToast(`Kalibrasi bunker Line ${line} (${tanggal}) disimpan`);
+  } catch (err) {
+    showToast("Gagal menyimpan kalibrasi: " + err.message);
+  }
+});
+
 $("prodLineSelect")?.addEventListener("change", renderProdWidget);
 
 $("prodStartBtn")?.addEventListener("click", async () => {
@@ -4113,7 +4373,7 @@ async function loadAppData() {
     populateSelectOptions();
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
-    await Promise.all([loadBaleCounter(), loadProdSessions()]);
+    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory()]);
     renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
     renderAll();

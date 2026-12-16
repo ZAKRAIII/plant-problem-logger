@@ -6,6 +6,7 @@
   <title>Plant Problem Logger</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="styles.css?v=20261215" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
 </head>
 <body>
   <!-- Login Modal -->
@@ -379,13 +380,11 @@
         </div>
 
         <div class="dash-filters">
-          <div class="field">
-            <label for="dashDateFrom">Dari Tanggal</label>
-            <input type="date" id="dashDateFrom" />
-          </div>
-          <div class="field">
-            <label for="dashDateTo">Sampai Tanggal</label>
-            <input type="date" id="dashDateTo" />
+          <div class="field" style="min-width:210px;">
+            <label for="dashDateRange">Rentang Tanggal</label>
+            <input type="text" id="dashDateRange" readonly placeholder="Pilih tanggal mulai – selesai" style="cursor:pointer;background:#fff;" />
+            <input type="hidden" id="dashDateFrom" />
+            <input type="hidden" id="dashDateTo" />
           </div>
           <div class="field">
             <label for="dashFilterLine">Line</label>
@@ -496,6 +495,41 @@
           </div>
         </div>
       </div>
+
+      <!-- Mass Balance & Input Timbangan (Branch develop-data-timbangan) -->
+      <div id="dashTimbanganCard" class="card admin-only hidden">
+        <div class="card-header">
+          <div>
+            <h3>⚖️ Mass Balance &amp; Input Timbangan <span class="info-tip" data-tip="Perbandingan Input Sampah dari Timbangan terhadap Output Bale SCADA (asumsi residu 30-35%, 1 bale = 800 kg) serta estimasi perubahan stok bunker">i</span></h3>
+            <span class="muted" id="timbanganUpdatedAt">Belum dimuat</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="openBunkerCalBtn" class="btn btn-ghost btn-sm">📍 Kalibrasi Bunker</button>
+            <button type="button" id="refreshTimbanganBtn" class="btn btn-secondary btn-sm">Refresh Timbangan</button>
+          </div>
+        </div>
+        <div id="timbanganSummaryStrip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;padding:12px 16px 0;"></div>
+        <div class="table-wrap" style="margin-top:12px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Line</th>
+                <th>Input Timbangan <span class="info-tip" data-tip="Total berat sampah masuk dari Timbangan untuk Line ini (kg ÷ 1.000 = Ton)">i</span></th>
+                <th>Potensi RDF (65–70%) <span class="info-tip" data-tip="Input Timbangan × 67.5% (tengah dari 65%–70% setelah residu 30%–35%), dibagi 800 kg/bale">i</span></th>
+                <th>Aktual Output Bale <span class="info-tip" data-tip="Total Bale dari SCADA/aplikasi × 800 kg (0.8 Ton/bale)">i</span></th>
+                <th>Est. Sampah Terolah <span class="info-tip" data-tip="(Aktual Output Bale × 800 kg) ÷ 0.675 — estimasi sampah mentah yang habis terolah">i</span></th>
+                <th>Δ Bunker Harian <span class="info-tip" data-tip="Input Timbangan − Est. Sampah Terolah (+ berarti stok bunker bertambah, − berarti memakai stok lama)">i</span></th>
+                <th>Saldo Bunker <span class="info-tip" data-tip="Stok Awal Kalibrasi + Akumulasi Input − Est. Sampah Terolah sejak tanggal kalibrasi terakhir">i</span></th>
+                <th>Yield Rate <span class="info-tip" data-tip="(Aktual Output Bale kg ÷ Input Timbangan kg) × 100% — target ideal 65%–70% pada periode ≥ 7 hari">i</span></th>
+              </tr>
+            </thead>
+            <tbody id="dashTimbanganTableBody">
+              <tr><td colspan="7" class="muted" style="text-align:center;padding:18px;">Klik "Refresh Timbangan" untuk memuat data input timbangan.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <h3>Detail Report Problem &amp; Durasi</h3>
@@ -1164,9 +1198,46 @@
     </div>
   </div>
 
+  <!-- Kalibrasi Bunker Modal -->
+  <div id="bunkerCalModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>📍 Kalibrasi Stok Bunker</h2>
+        <button type="button" id="closeBunkerCalBtn" class="btn-close">&times;</button>
+      </div>
+      <form id="bunkerCalForm" class="modal-body">
+        <div class="field">
+          <label for="bcTanggal">Tanggal Patokan *</label>
+          <input type="date" id="bcTanggal" required />
+        </div>
+        <div class="field">
+          <label for="bcLine">Line *</label>
+          <select id="bcLine" required>
+            <option value="1">Line 1</option>
+            <option value="2">Line 2</option>
+            <option value="3">Line 3</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bcStokTon">Estimasi Stok Bunker (Ton) * <button type="button" id="bcZeroBtn" class="btn-link">Set 0 Ton (Kosong)</button></label>
+          <input type="number" id="bcStokTon" step="0.1" min="0" value="0" required />
+        </div>
+        <div class="field">
+          <label for="bcCatatan">Catatan (Opsional)</label>
+          <input type="text" id="bcCatatan" placeholder="Contoh: Bunker kosong setelah Maint. Day" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="cancelBunkerCalBtn" class="btn btn-ghost">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Kalibrasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script src="config.js?v=20261215"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="app.js?v=20261215"></script>
 </body>
