@@ -79,6 +79,9 @@ let autoBaleConfig = loadAutoBaleConfig();
 let cachedResult = null;
 let cachedAt = 0;
 let inFlightPromise = null;
+let cachedYesterday = null;
+let cachedYesterdayAt = 0;
+let cachedYesterdayDate = "";
 let latestTodayBaleRows = [];
 let lastSeenLines = null;
 
@@ -663,6 +666,35 @@ async function scrapeOutputBall() {
     }
     saveProdDetectState(prodDetectState);
 
+    // Baca pembanding "Kemarin" dari web SCADA setiap 15 menit (atau saat ganti tanggal)
+    const todayCal = fmtLocalDate(Date.now());
+    const needYesterday = !cachedYesterday || cachedYesterdayDate !== todayCal || Date.now() - cachedYesterdayAt > 15 * 60 * 1000;
+    if (needYesterday) {
+      try {
+        const kemarinBtn = page.locator('button:has-text("Kemarin")').first();
+        if (await kemarinBtn.isVisible().catch(() => false)) {
+          await kemarinBtn.click();
+          await page.waitForTimeout(1200);
+          const y3 = (await readCurrentTabTelemetry()).outputBall;
+          let y1 = null, y2 = null;
+          if (await tab1.isVisible().catch(() => false)) { await tab1.click(); await page.waitForTimeout(600); y1 = (await readCurrentTabTelemetry()).outputBall; }
+          if (await tab2.isVisible().catch(() => false)) { await tab2.click(); await page.waitForTimeout(600); y2 = (await readCurrentTabTelemetry()).outputBall; }
+          const liveBtn = page.locator('button:has-text("Live")').first();
+          if (await liveBtn.isVisible().catch(() => false)) { await liveBtn.click(); await page.waitForTimeout(600); }
+          cachedYesterday = {
+            line1: y1 ?? 0,
+            line2: y2 ?? 0,
+            line3: y3 ?? 0,
+            total: (y1 || 0) + (y2 || 0) + (y3 || 0),
+          };
+          cachedYesterdayAt = Date.now();
+          cachedYesterdayDate = todayCal;
+        }
+      } catch (yErr) {
+        console.warn("[SCADA] Gagal membaca data Kemarin:", yErr.message);
+      }
+    }
+
     const serverSynced = await syncScadaBaleToSupabase(freshData);
     return {
       ...freshData,
@@ -671,6 +703,7 @@ async function scrapeOutputBall() {
       todayBaleRows: latestTodayBaleRows,
       liveCapacity: computeLiveCapacity(),
       prodDetect: prodDetectState,
+      yesterdayWeb: cachedYesterday,
     };
   } catch (err) {
     // Reset browser session jika terjadi crash/timeout agar percobaan berikutnya bersih

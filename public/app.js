@@ -3909,6 +3909,26 @@ async function loadScadaOutputBall(forceRefresh = false) {
         if (canViewDashboard()) renderAdminDashboard();
       }
     }
+    if ($("scadaWebCompare")) {
+      const yw = json.data.yesterdayWeb;
+      if (yw) {
+        const yd = new Date();
+        yd.setDate(yd.getDate() - 1);
+        const yDate = `${yd.getFullYear()}-${String(yd.getMonth() + 1).padStart(2, "0")}-${String(yd.getDate()).padStart(2, "0")}`;
+        const yRows = (state.baleHistory || []).filter((r) => r.tanggal === yDate);
+        const appSum = (ln) => yRows.filter((r) => String(r.line || "1") === ln).reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
+        const a1 = appSum("1"), a2 = appSum("2"), a3 = appSum("3");
+        const appTotal = a1 + a2 + a3;
+        const diff = appTotal - (Number(yw.total) || 0);
+        const diffStr = `${diff >= 0 ? "+" : ""}${diff} Ball`;
+        $("scadaWebCompare").innerHTML =
+          `🔍 Pembanding Kemarin (${escapeHtml(yDate)}): ` +
+          `<strong>Web RDF: ${yw.total} Ball</strong> (L1: ${yw.line1} • L2: ${yw.line2} • L3: ${yw.line3}) &nbsp;|&nbsp; ` +
+          `<strong>Aplikasi: ${appTotal} Ball</strong> (Selisih dini hari: <strong>${diffStr}</strong>)`;
+      } else {
+        $("scadaWebCompare").textContent = "";
+      }
+    }
     if ($("scadaLiveCapacity")) {
       const lc = json.data.liveCapacity;
       const fmtSec = (sec) => {
