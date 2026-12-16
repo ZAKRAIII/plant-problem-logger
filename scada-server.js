@@ -163,12 +163,12 @@ function computeLiveCapacity() {
 // AUTO-SUGGEST START / STOP PRODUKSI DARI SUHU & FUEL SCADA
 // ============================================================
 const PROD_THRESHOLDS = {
-  START_TT1: 130,
+  START_TT1: 145,
   START_TT2: 120,
-  STOP_TT1: 110,
-  STOP_TT2: 90,
+  STOP_TT1: 140,
+  STOP_TT2: 100,
   START_STREAK: 2,
-  STOP_COOLDOWN_MS: 30 * 60 * 1000, // 30 menit pendinginan baru dianggap Stop
+  STOP_COOLDOWN_MS: 30 * 60 * 1000, // 30 menit tanpa fuel & tanpa bale baru dianggap Stop
 };
 
 function fmtLocalTime(ts) {
@@ -227,7 +227,7 @@ function evaluateProdTransition(prevState, reading) {
   const fuelOn = Boolean(reading.fuelOn);
   const baleIncreased = Boolean(reading.baleIncreased);
 
-  const isWarm = maxTt1 >= PROD_THRESHOLDS.START_TT1 || maxTt2 >= PROD_THRESHOLDS.START_TT2;
+  const isWarm = maxTt1 >= PROD_THRESHOLDS.START_TT1 || maxTt2 >= PROD_THRESHOLDS.START_TT2 || fuelOn;
   const isCool = maxTt1 < PROD_THRESHOLDS.STOP_TT1 && maxTt2 < PROD_THRESHOLDS.STOP_TT2 && !fuelOn;
 
   st.lastTelemetry = {
@@ -237,7 +237,7 @@ function evaluateProdTransition(prevState, reading) {
     updatedAt: new Date(ts).toISOString(),
   };
 
-  if (isWarm || baleIncreased || fuelOn) {
+  if (baleIncreased || fuelOn || maxTt1 >= PROD_THRESHOLDS.START_TT1 || maxTt2 >= PROD_THRESHOLDS.START_TT2) {
     st.lastActiveTs = ts;
     st.coolSinceTs = null;
   }
@@ -337,12 +337,13 @@ async function ensureScadaPage() {
   return sharedPage;
 }
 
-function getLocalDateStr() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+function getProductionDateStr(now = new Date()) {
+  const d = new Date(now);
+  if (d.getHours() < 8) d.setDate(d.getDate() - 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 function getCurrentShift() {
@@ -383,11 +384,11 @@ function calcDurationMinutesServer(sDate, sTime, eDate, eTime) {
 async function autoSyncProdSessionToSupabase(ln, prevSt, nextSt) {
   if (!SUPABASE_CFG.url || !SUPABASE_CFG.key) return;
   try {
-    // 1. Jika baru saja terdeteksi Stop (atau sebelum Start baru muncul saat masih ada sesi terbuka)
     const justStopped = prevSt.isRunning && !nextSt.isRunning && nextSt.suggestedStop;
     const justStarted = !prevSt.isRunning && nextSt.isRunning && nextSt.suggestedStart;
 
-    if (justStopped) {
+    // Tutup sesi terbuka jika baru saja terdeteksi Stop (atau masih ada sesi terbuka dari hari sebelumnya saat status sudah Stand-by)
+    if (justStopped || (!nextSt.isRunning && nextSt.suggestedStop)) {
       const openRows = (await supabaseServerRest(`production_sessions?line=eq.${ln}&waktu_selesai=eq.&order=id.desc&limit=1`)) || [];
       if (openRows.length > 0) {
         const open = openRows[0];
@@ -399,7 +400,7 @@ async function autoSyncProdSessionToSupabase(ln, prevSt, nextSt) {
             durasi_menit: dur,
           }),
         });
-        console.log(`[SCADA] Auto-Stop sesi produksi Line ${ln} (#${open.id}) -> ${nextSt.suggestedStop.time}`);
+        console.log(`[SCADA] Auto-Stop sesi produksi Line ${ln} (#${open.id}) -> ${nextSt.suggestedStop.tanggal} ${nextSt.suggestedStop.time}`);
       }
     }
 
@@ -451,7 +452,7 @@ async function syncScadaBaleToSupabase(scadaData) {
   const isGlitch = Number(line1) > 0 && Number(line1) === Number(line2) && Number(line2) === Number(line3);
   if (isGlitch) return false;
 
-  const todayStr = getLocalDateStr();
+  const todayStr = getProductionDateStr();
   const curShift = getCurrentShift();
 
   try {

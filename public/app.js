@@ -3949,8 +3949,11 @@ async function loadScadaOutputBall(forceRefresh = false) {
       const isScadaGlitch = Number(line1) > 0 && Number(line1) === Number(line2) && Number(line2) === Number(line3);
       // Fallback browser sync hanya berjalan bila server belum melakukan serverSynced
       if (!json.data.serverSynced && !isScadaGlitch && isSupabaseMode() && state.currentUser && state.currentUser.role !== "guest") {
-        const todayStr = getLocalDateStr();
-        const hh = new Date().getHours();
+        const now = new Date();
+        const hh = now.getHours();
+        const prodDate = new Date(now);
+        if (hh < 8) prodDate.setDate(prodDate.getDate() - 1);
+        const todayStr = `${prodDate.getFullYear()}-${String(prodDate.getMonth() + 1).padStart(2, "0")}-${String(prodDate.getDate()).padStart(2, "0")}`;
         const curShift = hh >= 8 && hh < 16 ? "Shift 1" : hh >= 16 ? "Shift 2" : "Shift 3";
         const linePairs = [["1", line1], ["2", line2], ["3", line3]];
         for (const [ln, rawVal] of linePairs) {
