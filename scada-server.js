@@ -348,7 +348,7 @@ function getProductionDateStr(now = new Date()) {
 
 function getCurrentShift() {
   const hh = new Date().getHours();
-  return hh >= 8 && hh < 16 ? "Shift 1" : hh >= 16 ? "Shift 2" : "Shift 3";
+  return hh >= 8 && hh < 16 ? "Shift 1" : "Shift 2";
 }
 
 async function supabaseServerRest(endpointPath, options = {}) {

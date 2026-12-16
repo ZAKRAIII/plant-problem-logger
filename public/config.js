@@ -13,5 +13,5 @@ window.APP_CONFIG = {
 
   CATEGORIES: ["elektrikal", "mekanikal", "material", "preparation", "Maint. Day", "Start Feeding"],
   STATUSES: ["critical", "moderate"],
-  SHIFTS: ["Shift 1", "Shift 2", "Shift 3"],
+  SHIFTS: ["Shift 1", "Shift 2"],
 };
