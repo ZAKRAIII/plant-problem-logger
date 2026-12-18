@@ -4,6 +4,7 @@ data/uploads/*
 data/scada-auto-bale.json
 data/scada-bale-events.json
 data/scada-prod-state.json
+data/scada-prod-log.json
 
 # OS / Editor
 .DS_Store

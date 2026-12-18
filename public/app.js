@@ -3721,7 +3721,8 @@ function renderProdSuggestBox() {
         actionHtml = ` <button type="button" class="btn btn-danger btn-sm" style="padding:2px 8px;font-size:11px;margin-left:6px;" onclick="applyScadaSuggestStop(${running.id},'${det.suggestedStop.tanggal}','${det.suggestedStop.time}')">⏹ Terapkan Stop ${escapeHtml(det.suggestedStop.time)}</button>`;
       }
       const stateBadge = det.isRunning ? "🔥 Aktif" : "❄️ Stand-by";
-      return `<div style="margin-top:3px;">🌡️ <strong>Line ${ln}</strong>: TT1 <strong>${tel.maxTt1}°C</strong> • TT2 <strong>${tel.maxTt2}°C</strong> • Fuel: <strong>${tel.fuelOn ? "ON" : "OFF"}</strong> (${stateBadge})${actionHtml}</div>`;
+      const damperVal = tel.damperOn ?? tel.fuelOn;
+      return `<div style="margin-top:3px;">🌡️ <strong>Line ${ln}</strong>: TT1 <strong>${tel.maxTt1}°C</strong> • TT2 <strong>${tel.maxTt2}°C</strong> • Damper: <strong>${damperVal ? "ON" : "OFF"}</strong> (${stateBadge})${actionHtml}</div>`;
     })
     .filter(Boolean)
     .join("");
@@ -3780,6 +3781,27 @@ window.applyScadaSuggestStop = async function (sessionId, tanggalSelesai, waktu_
     showToast("Gagal menerapkan saran Stop: " + err.message);
   }
 };
+
+$("prodLogToggleBtn")?.addEventListener("click", () => {
+  const box = $("prodAutoLogBox");
+  if (!box) return;
+  const hidden = box.classList.toggle("hidden");
+  $("prodLogToggleBtn").textContent = hidden ? "📋 Log Status" : "📋 Tutup Log";
+  if (!hidden) renderProdAutoLogs();
+});
+
+function renderProdAutoLogs() {
+  const box = $("prodAutoLogBox");
+  if (!box) return;
+  const logs = state.scadaProdLogs || [];
+  if (logs.length === 0) {
+    box.innerHTML = `<span class="muted">Belum ada log transisi Start/Stop tercatat.</span>`;
+    return;
+  }
+  box.innerHTML = logs
+    .map((l) => `<div><span class="mono muted">${escapeHtml(l.tanggal)} ${escapeHtml(l.time)}</span> • <strong>Line ${escapeHtml(l.line)}</strong> • <strong>${escapeHtml(l.event)}</strong>${l.detail ? ` — ${escapeHtml(l.detail)}` : ""}</div>`)
+    .join("");
+}
 
 $("prodTestDetectBtn")?.addEventListener("click", () => {
   $("simResultBox")?.classList.add("hidden");
@@ -4139,6 +4161,10 @@ async function loadScadaOutputBall(forceRefresh = false) {
       state.scadaProdDetect = json.data.prodDetect;
       renderProdSuggestBox();
     }
+    if (Array.isArray(json.data.prodLogs)) {
+      state.scadaProdLogs = json.data.prodLogs;
+      if (!$("prodAutoLogBox")?.classList.contains("hidden")) renderProdAutoLogs();
+    }
     if (json.data.autoBale && typeof json.data.autoBale === "object") {
       for (const ln of ["1", "2", "3"]) {
         if (ln in json.data.autoBale) {
@@ -4349,6 +4375,30 @@ setInterval(() => {
   }
 }, 15 * 1000);
 
+// Auto-refresh Timbangan setiap 5 menit (khusus Admin)
+setInterval(() => {
+  if (state.currentUser && isAdmin()) {
+    loadTimbanganData(false);
+  }
+}, 5 * 60 * 1000);
+
+// Auto-refresh data Supabase (Log Problem, Bale, Sesi Produksi) setiap 60 detik
+setInterval(async () => {
+  if (!state.currentUser || document.hidden) return;
+  try {
+    const data = await api("/api/bootstrap");
+    state.logs = data.logs || state.logs;
+    state.equipments = data.equipments || state.equipments;
+    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory()]);
+    renderKPIs();
+    renderCategoryBars();
+    renderLogsTable();
+    if (canViewDashboard()) renderAdminDashboard();
+  } catch (err) {
+    console.warn("Auto-sync Supabase error:", err.message);
+  }
+}, 60 * 1000);
+
 async function loadAppData() {
   try {
     const data = await api("/api/bootstrap");
@@ -4374,6 +4424,7 @@ async function loadAppData() {
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
     await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory()]);
+    if (isAdmin()) loadTimbanganData(false);
     renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
     renderAll();
