@@ -98,7 +98,9 @@
               <span class="muted bale-meta" id="baleLastUpdated">Belum ada update hari ini</span>
             </div>
             <div id="balePerLineList" class="bale-line-badges"></div>
+            <div id="baleRecentLogs" class="muted" style="font-size:12px;margin-top:8px;"></div>
           </div>
+          <!-- Fitur tambah bale manual dinonaktifkan sementara
           <div class="bale-controls auth-only hidden">
             <select id="baleLineSelect" class="bale-line-select" title="Pilih Line"></select>
             <select id="baleShiftSelect" class="bale-line-select" title="Pilih Shift Bale">
@@ -113,6 +115,7 @@
               <button type="button" id="baleAddBtn" class="btn btn-primary btn-sm">Tambah Bale</button>
             </div>
           </div>
+          -->
         </div>
       </div>
 
@@ -1218,11 +1221,21 @@
             <option value="1">Line 1</option>
             <option value="2">Line 2</option>
             <option value="3">Line 3</option>
+            <option value="GUDANG_RDF">Gudang Produk RDF</option>
           </select>
         </div>
         <div class="field">
-          <label for="bcStokTon">Estimasi Stok Bunker (Ton) * <button type="button" id="bcZeroBtn" class="btn-link">Set 0 Ton (Kosong)</button></label>
-          <input type="number" id="bcStokTon" step="0.1" min="0" value="0" required />
+          <label for="bcStokTon">Estimasi Stok (Ton) * <button type="button" id="bcZeroBtn" class="btn-link">Set 0 (Kosong)</button></label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;">
+            <div>
+              <input type="number" id="bcStokTon" step="0.1" min="0" value="0" required placeholder="Ton" />
+              <div class="muted" style="font-size:10px;margin-top:2px;">Satuan Ton</div>
+            </div>
+            <div>
+              <input type="number" id="bcStokBale" step="1" min="0" value="0" placeholder="Bale (800 kg)" />
+              <div class="muted" style="font-size:10px;margin-top:2px;">Atau Total Bale (800 kg/bale)</div>
+            </div>
+          </div>
         </div>
         <div class="field">
           <label for="bcCatatan">Catatan (Opsional)</label>

@@ -1686,32 +1686,101 @@ function renderDashTimbangan() {
     const actRdfTon = (totalActRdfKg / 1000).toFixed(1);
     const rdfOutTon = (totalRdfOutKg / 1000).toFixed(1);
     const lainnyaTon = (totalLainnyaKg / 1000).toFixed(1);
-    const totalOutTimbKg = totalResKg + totalRdfOutKg + totalLainnyaKg;
-    const totalOutTimbTon = (totalOutTimbKg / 1000).toFixed(1);
     const resRatio = totalInKg > 0 ? ((totalResKg / totalInKg) * 100).toFixed(1) : "0.0";
     const actRdfRatio = totalInKg > 0 ? ((totalActRdfKg / totalInKg) * 100).toFixed(1) : "0.0";
-    const outTimbRatio = totalInKg > 0 ? ((totalOutTimbKg / totalInKg) * 100).toFixed(1) : "0.0";
+    const lainnyaRatio = totalInKg > 0 ? ((totalLainnyaKg / totalInKg) * 100).toFixed(1) : "0.0";
+
+    const refEnd = dTo || todayStr;
+    const calLines = ["1", "2", "3"].map((ln) => {
+      const c = (state.bunkerCalibrations || []).find((x) => String(x.line) === ln && x.tanggal <= refEnd);
+      return { ln, kg: c ? Number(c.stok_awal_kg) || 0 : null, tgl: c ? c.tanggal : null };
+    });
+    const hasAnyCal = calLines.some((c) => c.kg !== null);
+    const totalExistTon = (calLines.reduce((s, c) => s + (c.kg || 0), 0) / 1000).toFixed(1);
+    const existDetail = hasAnyCal
+      ? calLines.map((c) => `L${c.ln}: ${c.kg !== null ? (c.kg / 1000).toFixed(1) + "T" : "-"}`).join(" • ")
+      : "Belum dikalibrasi";
+
+    const inByLine = ["1", "2", "3"].map((ln) => {
+      const kg = allMerged.filter((r) => String(r.line) === ln).reduce((s, r) => s + (Number(r.input_kg) || 0), 0);
+      return `L${ln}: ${(kg / 1000).toFixed(1)}T`;
+    }).join(" • ");
+
+    const deltaRdfKg = totalActRdfKg - totalRdfOutKg;
+    const deltaRdfTon = (Math.abs(deltaRdfKg) / 1000).toFixed(1);
+    const deltaRdfBales = Math.round(Math.abs(deltaRdfKg) / 800);
+    const deltaSign = deltaRdfKg > 0 ? "+" : deltaRdfKg < 0 ? "-" : "";
+    const deltaLabel = deltaRdfKg > 0 ? "Naik / Tertahan" : deltaRdfKg < 0 ? "Turun / Terserap" : "Seimbang";
+    const deltaColor = deltaRdfKg > 0 ? "#d97706" : deltaRdfKg < 0 ? "#10b981" : "#64748b";
+    const offtakePct = totalActRdfKg > 0
+      ? ((totalRdfOutKg / totalActRdfKg) * 100).toFixed(1) + "%"
+      : totalRdfOutKg > 0 ? ">100%" : "0.0%";
+
+    const gudangCal = (state.bunkerCalibrations || []).find((c) => String(c.line) === "GUDANG_RDF" && c.tanggal <= refEnd);
+    let gudangSaldoHtml = `<span class="muted" style="font-size:12px;">Belum ada patokan awal</span>`;
+    if (gudangCal) {
+      const prodSinceKg = (state.baleHistory || [])
+        .filter((r) => r.tanggal >= gudangCal.tanggal && r.tanggal <= refEnd)
+        .reduce((s, r) => s + (Number(r.total_bale) || 0), 0) * 800;
+      const outSinceKg = (state.timbanganHistory || [])
+        .filter((r) => String(r.line) === "ALL" && r.tanggal >= gudangCal.tanggal && r.tanggal <= refEnd)
+        .reduce((s, r) => s + (Number(r.rdf_out_kg) || 0), 0);
+      const gudangSaldoKg = Math.max(0, (Number(gudangCal.stok_awal_kg) || 0) + prodSinceKg - outSinceKg);
+      const gudangSaldoTon = (gudangSaldoKg / 1000).toFixed(1);
+      const gudangSaldoBales = Math.round(gudangSaldoKg / 800);
+      gudangSaldoHtml = `<strong style="font-size:16px;color:#0f172a;">${gudangSaldoTon} Ton</strong> <span class="muted" style="font-size:11px;">(~${gudangSaldoBales} Bale • sejak ${escapeHtml(gudangCal.tanggal)})</span>`;
+    }
+    const gudangCalBtnHtml = isAdmin()
+      ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openGudangCalModal()" style="padding:3px 8px;font-size:11px;">📍 ${gudangCal ? "Update Patokan" : "Set Patokan Gudang"}</button>`
+      : "";
+
     stripEl.innerHTML = `
-      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Total Input Timbangan</div>
-        <div style="font-size:17px;font-weight:700;">${inTon} Ton <span class="muted" style="font-size:11px;">(${totalRit} rit)</span></div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;border:1px solid var(--border,#e2e8f0);">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;margin-bottom:6px;">📦 Exist (Stok Awal Bunker)</div>
+        <div style="font-size:18px;font-weight:700;">${hasAnyCal ? `${totalExistTon} Ton` : "-"}</div>
+        <div class="muted" style="font-size:11px;margin-top:4px;">${existDetail}</div>
       </div>
-      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Residu Keluar (Timbangan)</div>
-        <div style="font-size:17px;font-weight:700;color:#d97706;">${resTon} Ton <span class="muted" style="font-size:11px;">(${resRatio}%)</span></div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;border:1px solid var(--border,#e2e8f0);">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#2563eb;margin-bottom:6px;">📥 Penambahan (Masuk)</div>
+        <div style="font-size:18px;font-weight:700;">${inTon} Ton <span class="muted" style="font-size:11px;">(${totalRit} rit)</span></div>
+        <div class="muted" style="font-size:11px;margin-top:4px;">${inByLine} • Dwell: ${avgDwell} mnt</div>
       </div>
-      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Aktual Produksi RDF (SCADA)</div>
-        <div style="font-size:17px;font-weight:700;color:#10b981;">${actRdfTon} Ton <span class="muted" style="font-size:11px;">(${actRdfRatio}%)</span></div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;border:1px solid var(--border,#e2e8f0);grid-column:span 2 / span 2;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#059669;margin-bottom:6px;">📤 Keluar</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;">
+          <div>
+            <div class="muted" style="font-size:11px;">Produk (RDF)</div>
+            <div style="font-size:16px;font-weight:700;color:#10b981;">${actRdfTon} Ton <span class="muted" style="font-size:11px;">(${actRdfRatio}%)</span></div>
+            <div class="muted" style="font-size:10px;">Kirim Timbangan: ${rdfOutTon} T</div>
+          </div>
+          <div>
+            <div class="muted" style="font-size:11px;">Residu</div>
+            <div style="font-size:16px;font-weight:700;color:#d97706;">${resTon} Ton <span class="muted" style="font-size:11px;">(${resRatio}%)</span></div>
+          </div>
+          <div>
+            <div class="muted" style="font-size:11px;">Limbah B3 / Lainnya</div>
+            <div style="font-size:16px;font-weight:700;color:#64748b;">${lainnyaTon} Ton <span class="muted" style="font-size:11px;">(${lainnyaRatio}%)</span></div>
+          </div>
+        </div>
       </div>
-      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Total Produk Keluar (Timbangan)</div>
-        <div style="font-size:17px;font-weight:700;">${totalOutTimbTon} Ton <span class="muted" style="font-size:11px;">(${outTimbRatio}%)</span></div>
-        <div class="muted" style="font-size:10px;">RDF: ${rdfOutTon} T • Lainnya (B3/BBM): ${lainnyaTon} T</div>
-      </div>
-      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Rata-rata Dwelling Time</div>
-        <div style="font-size:17px;font-weight:700;">${avgDwell} mnt</div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;border:1px solid var(--border,#e2e8f0);grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+        <div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#0f172a;margin-bottom:2px;">🏭 Gudang Produk RDF (Pergerakan &amp; Estimasi Stok)</div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:4px;">
+            <div>
+              <span class="muted" style="font-size:11px;">Estimasi Isi Gudang:</span>
+              <div>${gudangSaldoHtml} ${gudangCalBtnHtml}</div>
+            </div>
+            <div>
+              <span class="muted" style="font-size:11px;">Δ Periode Terpilih:</span>
+              <div style="font-size:15px;font-weight:700;color:${deltaColor};">${deltaSign}${deltaRdfTon} Ton <span class="muted" style="font-size:11px;font-weight:500;">(${deltaLabel} • ~${deltaRdfBales} Bale)</span></div>
+            </div>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div class="muted" style="font-size:11px;">Rasio Penyerapan Kirim (Off-take)</div>
+          <div style="font-size:16px;font-weight:700;color:#2563eb;">${offtakePct} <span class="muted" style="font-size:11px;font-weight:400;">(${rdfOutTon}T kirim / ${actRdfTon}T prod)</span></div>
+        </div>
       </div>
     `;
   }
@@ -2851,7 +2920,7 @@ function renderAdminDashboard() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
   const lineFilter = $("dashFilterLine")?.value || "all";
-  const allProdDowntimeMin = getMergedDowntimeMinutes(
+  const allProdDowntimeMin = calcMergedDowntimeMinutes(
     state.logs.filter((l) => {
       if (l.menghambat_produksi !== true) return false;
       if (String(l.line || "").toLowerCase() === "residu") return false;
@@ -3432,11 +3501,12 @@ function renderBaleCounter() {
   if ($("baleTodayCount")) $("baleTodayCount").textContent = totalAll;
 
   if ($("balePerLineList")) {
-    const lines = getUniqueLines(true);
+    const lines = getUniqueLines(true).filter((l) => String(l).toLowerCase() !== "residu");
     const displayLines = lines.length > 0 ? lines : ["1", "2", "3"];
     const byLine = new Map();
     todayRows.forEach((r) => {
       const k = String(r.line || "1");
+      if (k.toLowerCase() === "residu") return;
       if (!displayLines.includes(k)) displayLines.push(k);
       if (!byLine.has(k)) byLine.set(k, { total: 0, s1: 0, s2: 0 });
       const entry = byLine.get(k);
@@ -3445,10 +3515,35 @@ function renderBaleCounter() {
       if (String(r.shift || "Shift 1") === "Shift 2") entry.s2 += val;
       else entry.s1 += val;
     });
+    const rec = state.baleRecentEvents || {};
+    const fmtLogTime = (ts) =>
+      new Date(ts).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+
+    $("balePerLineList").style.alignItems = "flex-start";
     $("balePerLineList").innerHTML = displayLines
       .map((l) => {
-        const d = byLine.get(String(l)) || { total: 0, s1: 0, s2: 0 };
-        return `<span class="bale-line-pill">Line ${escapeHtml(l)}: <strong>${d.total}</strong> <span class="muted">(S1: ${d.s1} | S2: ${d.s2})</span></span>`;
+        const ln = String(l);
+        const d = byLine.get(ln) || { total: 0, s1: 0, s2: 0 };
+        const list = Array.isArray(rec[ln]) ? rec[ln].slice(0, 5) : [];
+        const logsListHtml =
+          list.length > 0
+            ? `<ul style="margin:6px 0 0 0;padding-left:16px;font-size:11.5px;color:#475569;line-height:1.45;">${list
+                .map((ev) => {
+                  const src = ev.manual ? " (manual)" : "";
+                  return `<li><strong>+${Number(ev.delta) || 0}</strong>${src} <span class="muted">• ${escapeHtml(fmtLogTime(ev.ts))}</span></li>`;
+                })
+                .join("")}</ul>`
+            : `<div class="muted" style="font-size:11px;margin-top:5px;padding-left:4px;">Belum ada log</div>`;
+        return `
+          <div style="display:flex;flex-direction:column;min-width:170px;">
+            <span class="bale-line-pill">Line ${escapeHtml(ln)}: <strong>${d.total}</strong> <span class="muted">(S1: ${d.s1} | S2: ${d.s2})</span></span>
+            ${logsListHtml}
+          </div>
+        `;
       })
       .join("");
   }
@@ -3467,6 +3562,10 @@ function renderBaleCounter() {
     } else {
       $("baleLastUpdated").textContent = "Belum ada update hari ini";
     }
+  }
+
+  if ($("baleRecentLogs")) {
+    $("baleRecentLogs").textContent = "";
   }
 }
 
@@ -3534,6 +3633,11 @@ async function incrementBaleCounter(delta) {
     );
     if (hIdx !== -1) state.baleHistory[hIdx] = saved;
     else state.baleHistory.unshift(saved);
+    state.baleRecentEvents = state.baleRecentEvents || { "1": [], "2": [], "3": [] };
+    const lnKey = String(selectedLine || "1");
+    if (!Array.isArray(state.baleRecentEvents[lnKey])) state.baleRecentEvents[lnKey] = [];
+    state.baleRecentEvents[lnKey].unshift({ ts: Date.now(), line: lnKey, delta: addVal, manual: true });
+    state.baleRecentEvents[lnKey] = state.baleRecentEvents[lnKey].slice(0, 5);
     renderBaleCounter();
     if (canViewDashboard()) renderAdminDashboard();
     showToast(`+${addVal} Bale Line ${selectedLine} (${selectedShift}) — Total: ${saved.total_bale}`);
@@ -3935,14 +4039,40 @@ async function loadTimbanganHistory() {
 $("openBunkerCalBtn")?.addEventListener("click", () => {
   if (!isAdmin()) return;
   $("bcTanggal").value = getLocalDateStr();
+  if ($("bcLine")) $("bcLine").value = "1";
   $("bcStokTon").value = "0";
+  if ($("bcStokBale")) $("bcStokBale").value = "0";
   $("bcCatatan").value = "";
   $("bunkerCalModal")?.classList.remove("hidden");
 });
+window.openGudangCalModal = function openGudangCalModal() {
+  if (!isAdmin()) return;
+  $("bcTanggal").value = getLocalDateStr();
+  if ($("bcLine")) $("bcLine").value = "GUDANG_RDF";
+  $("bcStokTon").value = "0";
+  if ($("bcStokBale")) $("bcStokBale").value = "0";
+  $("bcCatatan").value = "";
+  $("bunkerCalModal")?.classList.remove("hidden");
+};
 function closeBunkerCalModal() { $("bunkerCalModal")?.classList.add("hidden"); }
 $("closeBunkerCalBtn")?.addEventListener("click", closeBunkerCalModal);
 $("cancelBunkerCalBtn")?.addEventListener("click", closeBunkerCalModal);
-$("bcZeroBtn")?.addEventListener("click", () => { if ($("bcStokTon")) $("bcStokTon").value = "0"; });
+$("bcZeroBtn")?.addEventListener("click", () => {
+  if ($("bcStokTon")) $("bcStokTon").value = "0";
+  if ($("bcStokBale")) $("bcStokBale").value = "0";
+});
+$("bcStokTon")?.addEventListener("input", () => {
+  const ton = Number($("bcStokTon").value);
+  if ($("bcStokBale") && Number.isFinite(ton)) {
+    $("bcStokBale").value = String(Math.round((ton * 1000) / 800));
+  }
+});
+$("bcStokBale")?.addEventListener("input", () => {
+  const bale = Number($("bcStokBale").value);
+  if ($("bcStokTon") && Number.isFinite(bale)) {
+    $("bcStokTon").value = String(Number((bale * 0.8).toFixed(1)));
+  }
+});
 
 $("bunkerCalForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -4176,6 +4306,10 @@ async function loadScadaOutputBall(forceRefresh = false) {
     if (Array.isArray(json.data.prodLogs)) {
       state.scadaProdLogs = json.data.prodLogs;
       if (!$("prodAutoLogBox")?.classList.contains("hidden")) renderProdAutoLogs();
+    }
+    if (json.data.recentBaleEvents && typeof json.data.recentBaleEvents === "object") {
+      state.baleRecentEvents = json.data.recentBaleEvents;
+      renderBaleCounter();
     }
     if (json.data.autoBale && typeof json.data.autoBale === "object") {
       for (const ln of ["1", "2", "3"]) {

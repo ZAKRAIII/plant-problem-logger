@@ -168,6 +168,21 @@ function computeLiveCapacity() {
   return { ...total, byLine };
 }
 
+function getRecentBaleEventsByLine(limit = 5) {
+  const todayCal = fmtLocalDate(Date.now());
+  const byLine = { "1": [], "2": [], "3": [] };
+  for (let i = baleEvents.length - 1; i >= 0; i--) {
+    const ev = baleEvents[i];
+    const ln = String(ev.line || "");
+    if (!byLine[ln]) continue;
+    if (fmtLocalDate(ev.ts) !== todayCal) continue;
+    if (byLine[ln].length < limit) {
+      byLine[ln].push({ ts: ev.ts, line: ln, delta: Number(ev.delta) || 0 });
+    }
+  }
+  return byLine;
+}
+
 // ============================================================
 // AUTO-SUGGEST START / STOP PRODUKSI DARI SUHU & FUEL SCADA
 // ============================================================
@@ -760,6 +775,7 @@ async function scrapeOutputBall() {
       prodDetect: prodDetectState,
       prodLogs: prodLogs.slice(0, 30),
       yesterdayWeb: cachedYesterday,
+      recentBaleEvents: getRecentBaleEventsByLine(5),
     };
   } catch (err) {
     // Reset browser session jika terjadi crash/timeout agar percobaan berikutnya bersih
@@ -842,7 +858,11 @@ async function scrapeTimbangan() {
     const produkStart = text.indexOf("PRODUK");
     const produkBlock = produkStart !== -1 ? text.slice(produkStart, produkStart + 900) : "";
     const matchProdukTotal = (secName) => {
-      const m = produkBlock.match(new RegExp(`\\b${secName}\\b[\\s\\S]*?Total\\s*\\t\\s*([\\d.]+)\\s*\\t\\s*(\\d+)`, "i"));
+      const secMatch = produkBlock.match(
+        new RegExp(`(?:^|\\n)${secName}\\s*\\nProduk\\tKg\\tRit\\s*\\n([\\s\\S]*?)(?=\\n(?:Residu|RDF|Lainnya)\\s*\\nProduk\\tKg\\tRit|\\n(?:Distribusi|Penerimaan|Riwayat)\\b|$)`, "i")
+      );
+      if (!secMatch) return 0;
+      const m = secMatch[1].match(/Total\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
       return m ? numId(m[1]) : 0;
     };
     const residuKg = matchProdukTotal("Residu");
