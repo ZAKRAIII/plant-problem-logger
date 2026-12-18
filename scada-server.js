@@ -839,9 +839,15 @@ async function scrapeTimbangan() {
     const mTon = text.match(/Tonase Hari Ini\s*\n\s*([\d.]+)\s*kg/i);
     const mRit = text.match(/Total Ritase Hari Ini\s*\n\s*(\d+)\s*Rit/i);
     const mDwell = text.match(/Rata-rata Dwelling Time\s*\n\s*([\d.,]+)\s*Min/i);
-    const mRes = text.match(/Residu Zona\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
-    const mRdf = text.match(/RDF Indocement\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
-    const mB3 = text.match(/Limbah B3\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
+    const produkStart = text.indexOf("PRODUK");
+    const produkBlock = produkStart !== -1 ? text.slice(produkStart, produkStart + 900) : "";
+    const matchProdukTotal = (secName) => {
+      const m = produkBlock.match(new RegExp(`\\b${secName}\\b[\\s\\S]*?Total\\s*\\t\\s*([\\d.]+)\\s*\\t\\s*(\\d+)`, "i"));
+      return m ? numId(m[1]) : 0;
+    };
+    const residuKg = matchProdukTotal("Residu");
+    const rdfKg = matchProdukTotal("RDF");
+    const lainnyaKg = matchProdukTotal("Lainnya");
 
     return {
       totalKg: mTon ? numId(mTon[1]) : 0,
@@ -853,9 +859,9 @@ async function scrapeTimbangan() {
         "3": matchLine(3),
       },
       outputs: {
-        residuKg: mRes ? numId(mRes[1]) : 0,
-        rdfKg: mRdf ? numId(mRdf[1]) : 0,
-        b3Kg: mB3 ? numId(mB3[1]) : 0,
+        residuKg,
+        rdfKg,
+        b3Kg: lainnyaKg,
       },
       updatedAt: new Date().toISOString(),
     };

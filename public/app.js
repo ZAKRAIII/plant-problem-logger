@@ -1655,6 +1655,7 @@ function renderDashTimbangan() {
       input_rit: live.totalRit || 0,
       residu_out_kg: live.outputs?.residuKg || 0,
       rdf_out_kg: live.outputs?.rdfKg || 0,
+      b3_out_kg: live.outputs?.b3Kg || 0,
       dwelling_min: live.dwellingMin,
     });
   }
@@ -1671,6 +1672,7 @@ function renderDashTimbangan() {
   const totalRit = allSummaryRows.reduce((s, r) => s + (Number(r.input_rit) || 0), 0);
   const totalResKg = allSummaryRows.reduce((s, r) => s + (Number(r.residu_out_kg) || 0), 0);
   const totalRdfOutKg = allSummaryRows.reduce((s, r) => s + (Number(r.rdf_out_kg) || 0), 0);
+  const totalLainnyaKg = allSummaryRows.reduce((s, r) => s + (Number(r.b3_out_kg) || 0), 0);
   const dwellVals = allSummaryRows.map((r) => Number(r.dwelling_min)).filter((v) => Number.isFinite(v) && v > 0);
   const avgDwell = dwellVals.length > 0 ? (dwellVals.reduce((a, b) => a + b, 0) / dwellVals.length).toFixed(1) : "-";
 
@@ -1682,8 +1684,13 @@ function renderDashTimbangan() {
     const inTon = (totalInKg / 1000).toFixed(1);
     const resTon = (totalResKg / 1000).toFixed(1);
     const actRdfTon = (totalActRdfKg / 1000).toFixed(1);
+    const rdfOutTon = (totalRdfOutKg / 1000).toFixed(1);
+    const lainnyaTon = (totalLainnyaKg / 1000).toFixed(1);
+    const totalOutTimbKg = totalResKg + totalRdfOutKg + totalLainnyaKg;
+    const totalOutTimbTon = (totalOutTimbKg / 1000).toFixed(1);
     const resRatio = totalInKg > 0 ? ((totalResKg / totalInKg) * 100).toFixed(1) : "0.0";
     const actRdfRatio = totalInKg > 0 ? ((totalActRdfKg / totalInKg) * 100).toFixed(1) : "0.0";
+    const outTimbRatio = totalInKg > 0 ? ((totalOutTimbKg / totalInKg) * 100).toFixed(1) : "0.0";
     stripEl.innerHTML = `
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
         <div class="muted" style="font-size:11px;">Total Input Timbangan</div>
@@ -1696,6 +1703,11 @@ function renderDashTimbangan() {
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
         <div class="muted" style="font-size:11px;">Aktual Produksi RDF (SCADA)</div>
         <div style="font-size:17px;font-weight:700;color:#10b981;">${actRdfTon} Ton <span class="muted" style="font-size:11px;">(${actRdfRatio}%)</span></div>
+      </div>
+      <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
+        <div class="muted" style="font-size:11px;">Total Produk Keluar (Timbangan)</div>
+        <div style="font-size:17px;font-weight:700;">${totalOutTimbTon} Ton <span class="muted" style="font-size:11px;">(${outTimbRatio}%)</span></div>
+        <div class="muted" style="font-size:10px;">RDF: ${rdfOutTon} T • Lainnya (B3/BBM): ${lainnyaTon} T</div>
       </div>
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
         <div class="muted" style="font-size:11px;">Rata-rata Dwelling Time</div>
