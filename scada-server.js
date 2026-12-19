@@ -508,6 +508,8 @@ async function autoSyncProdSessionToSupabase(ln, prevSt, nextSt) {
   }
 }
 
+const pendingBaleConfirm = { "1": null, "2": null, "3": null };
+
 async function syncScadaBaleToSupabase(scadaData) {
   if (!SUPABASE_CFG.url || !SUPABASE_CFG.key || !scadaData || !scadaData.lines) {
     return false;
@@ -540,10 +542,26 @@ async function syncScadaBaleToSupabase(scadaData) {
 
       if (shiftBaleVal - curVal > 10) {
         console.warn(`[SCADA] Spike ditolak untuk Line ${ln} (${curShift}): ${curVal} -> ${shiftBaleVal} (naik > 10)`);
+        pendingBaleConfirm[ln] = null;
         continue;
       }
 
-      if (shiftBaleVal > curVal) {
+      if (shiftBaleVal <= curVal) {
+        pendingBaleConfirm[ln] = null;
+        continue;
+      }
+
+      // Wajib 2x polling berturut-turut melihat kenaikan sebelum simpan ke DB
+      const cand = pendingBaleConfirm[ln];
+      if (!cand || cand.date !== todayStr || cand.shift !== curShift) {
+        pendingBaleConfirm[ln] = { val: shiftBaleVal, date: todayStr, shift: curShift };
+        console.log(`[SCADA] Menunggu konfirmasi 2x untuk Line ${ln} (${curShift}): ${curVal} -> ${shiftBaleVal}`);
+        continue;
+      }
+      const confirmedVal = Math.min(shiftBaleVal, cand.val);
+      pendingBaleConfirm[ln] = null;
+
+      if (confirmedVal > curVal) {
         const savedRows = await supabaseServerRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
           method: "POST",
           headers: { Prefer: "resolution=merge-duplicates,return=representation" },
@@ -551,7 +569,7 @@ async function syncScadaBaleToSupabase(scadaData) {
             tanggal: todayStr,
             line: ln,
             shift: curShift,
-            total_bale: shiftBaleVal,
+            total_bale: confirmedVal,
             updated_at: new Date().toISOString(),
             updated_by: "SCADA Auto",
           }),
@@ -560,7 +578,7 @@ async function syncScadaBaleToSupabase(scadaData) {
           tanggal: todayStr,
           line: ln,
           shift: curShift,
-          total_bale: shiftBaleVal,
+          total_bale: confirmedVal,
           updated_at: new Date().toISOString(),
           updated_by: "SCADA Auto",
         };
@@ -659,30 +677,40 @@ async function scrapeOutputBall() {
       });
     };
 
+    const readStableTabTelemetry = async (tabLocator, prevOutputBall = null) => {
+      if (tabLocator && (await tabLocator.isVisible().catch(() => false))) {
+        await tabLocator.click();
+        await page.waitForTimeout(1200);
+      }
+      // Jika sebelumnya ada nilai dari tab lain, beri waktu SignalR/Blazor mengganti angka
+      let tel = await readCurrentTabTelemetry();
+      if (prevOutputBall !== null && tel.outputBall === prevOutputBall) {
+        for (let i = 0; i < 4; i++) {
+          await page.waitForTimeout(500);
+          tel = await readCurrentTabTelemetry();
+          if (tel.outputBall !== prevOutputBall) break;
+        }
+      }
+      // Pastikan 2 pembacaan berurutan stabil (tidak sedang berubah)
+      await page.waitForTimeout(400);
+      const telConfirm = await readCurrentTabTelemetry();
+      return telConfirm.outputBall !== null ? telConfirm : tel;
+    };
+
     const tab1 = page.locator('button:has-text("Line 1"), [role="tab"]:has-text("Line 1")').first();
-    if (await tab1.isVisible().catch(() => false)) {
-      await tab1.click();
-      await page.waitForTimeout(600);
-    }
-    const tel1 = await readCurrentTabTelemetry();
+    const tel1 = await readStableTabTelemetry(tab1, null);
     const line1 = tel1.outputBall;
 
-    let tel2 = { outputBall: null, maxTt1: 0, maxTt2: 0, damperOn: false };
     const tab2 = page.locator('button:has-text("Line 2"), [role="tab"]:has-text("Line 2")').first();
-    if (await tab2.isVisible().catch(() => false)) {
-      await tab2.click();
-      await page.waitForTimeout(700);
-      tel2 = await readCurrentTabTelemetry();
-    }
+    const tel2 = (await tab2.isVisible().catch(() => false))
+      ? await readStableTabTelemetry(tab2, line1)
+      : { outputBall: null, maxTt1: 0, maxTt2: 0, damperOn: false };
     const line2 = tel2.outputBall;
 
-    let tel3 = { outputBall: null, maxTt1: 0, maxTt2: 0, damperOn: false };
     const tab3 = page.locator('button:has-text("Line 3"), [role="tab"]:has-text("Line 3")').first();
-    if (await tab3.isVisible().catch(() => false)) {
-      await tab3.click();
-      await page.waitForTimeout(700);
-      tel3 = await readCurrentTabTelemetry();
-    }
+    const tel3 = (await tab3.isVisible().catch(() => false))
+      ? await readStableTabTelemetry(tab3, line2 ?? line1)
+      : { outputBall: null, maxTt1: 0, maxTt2: 0, damperOn: false };
     const line3 = tel3.outputBall;
 
     const validNums = [line1, line2, line3].filter((v) => v !== null && !Number.isNaN(v));
