@@ -125,7 +125,7 @@ function recordBaleIncrements(lines) {
     for (const [ln, raw] of [["1", lines.line1], ["2", lines.line2], ["3", lines.line3]]) {
       const cur = Number(raw);
       const prev = Number(lastSeenLines[`line${ln}`]);
-      if (Number.isFinite(cur) && Number.isFinite(prev) && cur > prev && cur - prev <= 50) {
+      if (Number.isFinite(cur) && Number.isFinite(prev) && cur > prev && cur - prev <= 10) {
         baleEvents.push({ ts: now, line: ln, delta: cur - prev });
         added = true;
       }
