@@ -538,8 +538,8 @@ async function syncScadaBaleToSupabase(scadaData) {
 
       const shiftBaleVal = Math.max(0, scadaVal - prevShiftsTotal);
 
-      if (curVal > 0 && shiftBaleVal - curVal > 50) {
-        console.warn(`[SCADA] Spike ditolak untuk Line ${ln} (${curShift}): ${curVal} -> ${shiftBaleVal} (naik > 50)`);
+      if (shiftBaleVal - curVal > 10) {
+        console.warn(`[SCADA] Spike ditolak untuk Line ${ln} (${curShift}): ${curVal} -> ${shiftBaleVal} (naik > 10)`);
         continue;
       }
 
