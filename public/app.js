@@ -5563,7 +5563,7 @@ function normalizeClientBaleEvent(raw) {
   if (hh < 7) prodDate.setDate(prodDate.getDate() - 1);
   return {
     ts: rawTs,
-    tanggal: raw.tanggal || getLocalDateStr(prodDate),
+    tanggal: getLocalDateStr(prodDate),
     line: String(raw.line || "1"),
     shift: raw.shift || (hh >= 8 && hh < 16 ? "Shift 1" : "Shift 2"),
     delta,
