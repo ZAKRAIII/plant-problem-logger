@@ -5002,8 +5002,8 @@ function computeGanttWindow({ filteredEvents, downtimeItems, sessionItems, dFrom
   } else if (scope === "24h") {
     const endDate = dTo || (maxAct ? getLocalDateStr(new Date(maxAct)) : todayStr);
     const startDate = dFrom || endDate;
-    windowStartMs = new Date(`${startDate}T00:00:00`).getTime();
-    windowEndMs = new Date(`${endDate}T23:59:59`).getTime() + 1000;
+    windowStartMs = new Date(`${startDate}T07:00:00`).getTime();
+    windowEndMs = new Date(`${endDate}T07:00:00`).getTime() + 24 * 3600 * 1000;
     const maxSpanMs = unitMin === 1 ? 24 * 3600 * 1000 : unitMin === 30 ? 7 * 24 * 3600 * 1000 : 14 * 24 * 3600 * 1000;
     if (windowEndMs - windowStartMs > maxSpanMs) {
       windowStartMs = windowEndMs - maxSpanMs;
