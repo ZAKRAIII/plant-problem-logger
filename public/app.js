@@ -5559,9 +5559,11 @@ function normalizeClientBaleEvent(raw) {
   if (!Number.isFinite(rawTs) || !Number.isFinite(delta) || delta <= 0) return null;
   const d = new Date(rawTs);
   const hh = d.getHours();
+  const prodDate = new Date(rawTs);
+  if (hh < 7) prodDate.setDate(prodDate.getDate() - 1);
   return {
     ts: rawTs,
-    tanggal: raw.tanggal || getLocalDateStr(d),
+    tanggal: raw.tanggal || getLocalDateStr(prodDate),
     line: String(raw.line || "1"),
     shift: raw.shift || (hh >= 8 && hh < 16 ? "Shift 1" : "Shift 2"),
     delta,
