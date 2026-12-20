@@ -15,8 +15,8 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-:: 2. Install npm dependencies if node_modules or playwright-core is missing
-if not exist "node_modules\playwright-core\index.js" (
+:: 2. Install npm dependencies if node_modules or playwright is missing
+if not exist "node_modules\playwright\index.js" (
     echo Menginstall npm dependencies...
     call npm install
     if %errorlevel% neq 0 (
