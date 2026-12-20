@@ -91,13 +91,37 @@ let timbanganInFlight = null;
 let latestTodayBaleRows = [];
 let lastSeenLines = null;
 
+const BALE_EVENTS_RETENTION_MS = 35 * 24 * 3600 * 1000; // 35 hari
+let baleEventsSupabaseWarned = false;
+const confirmedEventBase = { "1": null, "2": null, "3": null };
+const pendingEventCand = { "1": null, "2": null, "3": null };
+const resetEventStreak = { "1": 0, "2": 0, "3": 0 };
+
+function normalizeBaleEvent(e) {
+  const ts = Number(e && e.ts) || Date.now();
+  const d = new Date(ts);
+  const hh = d.getHours();
+  return {
+    ts,
+    tanggal: (e && e.tanggal) || fmtLocalDate(ts),
+    prodDate: (e && e.prodDate) || getProductionDateStr(d),
+    shift: (e && e.shift) || (hh >= 8 && hh < 16 ? "Shift 1" : "Shift 2"),
+    line: String((e && e.line) || "1"),
+    delta: Number(e && e.delta) || 0,
+    totalAfter: e && e.totalAfter != null ? Number(e.totalAfter) : null,
+    source: (e && e.source) || "SCADA Auto",
+  };
+}
+
 function loadBaleEvents() {
   try {
     if (fs.existsSync(BALE_EVENTS_PATH)) {
       const arr = JSON.parse(fs.readFileSync(BALE_EVENTS_PATH, "utf8"));
       if (Array.isArray(arr)) {
-        const cutoff = Date.now() - 24 * 3600 * 1000;
-        return arr.filter((e) => e && e.ts >= cutoff);
+        const cutoff = Date.now() - BALE_EVENTS_RETENTION_MS;
+        return arr
+          .filter((e) => e && Number(e.ts) >= cutoff && Number(e.delta) > 0)
+          .map(normalizeBaleEvent);
       }
     }
   } catch (err) {
@@ -117,25 +141,118 @@ function saveBaleEvents(events) {
 
 let baleEvents = loadBaleEvents();
 
-function recordBaleIncrements(lines) {
-  const now = Date.now();
-  const cutoff = now - 24 * 3600 * 1000;
-  if (lastSeenLines) {
-    let added = false;
-    for (const [ln, raw] of [["1", lines.line1], ["2", lines.line2], ["3", lines.line3]]) {
-      const cur = Number(raw);
-      const prev = Number(lastSeenLines[`line${ln}`]);
-      if (Number.isFinite(cur) && Number.isFinite(prev) && cur > prev && cur - prev <= 10) {
-        baleEvents.push({ ts: now, line: ln, delta: cur - prev });
-        added = true;
-      }
-    }
-    if (added) {
-      baleEvents = baleEvents.filter((e) => e.ts >= cutoff);
-      saveBaleEvents(baleEvents);
+async function syncBaleEventsToSupabase(events) {
+  if (!SUPABASE_CFG.url || !SUPABASE_CFG.key || !Array.isArray(events) || events.length === 0) return;
+  try {
+    const payload = events.map((e) => ({
+      event_ts: new Date(e.ts).toISOString(),
+      tanggal: e.tanggal,
+      prod_tanggal: e.prodDate,
+      line: e.line,
+      shift: e.shift,
+      delta_bale: e.delta,
+      total_after: e.totalAfter,
+      source: e.source || "SCADA Auto",
+    }));
+    await supabaseServerRest("bale_increment_events", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    if (!baleEventsSupabaseWarned) {
+      baleEventsSupabaseWarned = true;
+      console.warn("[SCADA] Skip sync bale_increment_events ke Supabase (tabel belum dibuat / error):", err.message);
     }
   }
+}
+
+function recordBaleIncrements(lines, now = Date.now()) {
+  const cutoff = now - BALE_EVENTS_RETENTION_MS;
+  const newlyAdded = [];
+
+  for (const [ln, raw] of [["1", lines.line1], ["2", lines.line2], ["3", lines.line3]]) {
+    const cur = Number(raw);
+    if (!Number.isFinite(cur) || cur < 0) continue;
+
+    if (confirmedEventBase[ln] === null) {
+      confirmedEventBase[ln] = cur;
+      continue;
+    }
+
+    const base = confirmedEventBase[ln];
+    if (cur > base) {
+      resetEventStreak[ln] = 0;
+      if (cur - base > 10) {
+        pendingEventCand[ln] = null;
+        continue;
+      }
+      if (!pendingEventCand[ln]) {
+        pendingEventCand[ln] = { val: cur, ts: now };
+        continue;
+      }
+      const confirmedVal = Math.min(cur, pendingEventCand[ln].val);
+      if (confirmedVal > base) {
+        const ev = normalizeBaleEvent({
+          ts: now,
+          line: ln,
+          delta: confirmedVal - base,
+          totalAfter: confirmedVal,
+          source: "SCADA Auto",
+        });
+        baleEvents.push(ev);
+        newlyAdded.push(ev);
+        confirmedEventBase[ln] = confirmedVal;
+      }
+      pendingEventCand[ln] =
+        cur > confirmedEventBase[ln] && cur - confirmedEventBase[ln] <= 10
+          ? { val: cur, ts: now }
+          : null;
+    } else if (cur === base) {
+      pendingEventCand[ln] = null;
+      resetEventStreak[ln] = 0;
+    } else {
+      pendingEventCand[ln] = null;
+      resetEventStreak[ln] += 1;
+      if (resetEventStreak[ln] >= 2) {
+        if (cur > 0 && cur <= 10) {
+          const ev = normalizeBaleEvent({
+            ts: now,
+            line: ln,
+            delta: cur,
+            totalAfter: cur,
+            source: "SCADA Auto",
+          });
+          baleEvents.push(ev);
+          newlyAdded.push(ev);
+        }
+        confirmedEventBase[ln] = cur;
+        resetEventStreak[ln] = 0;
+      }
+    }
+  }
+
+  if (newlyAdded.length > 0) {
+    baleEvents = baleEvents.filter((e) => e.ts >= cutoff);
+    saveBaleEvents(baleEvents);
+    syncBaleEventsToSupabase(newlyAdded);
+  }
   lastSeenLines = { ...lines };
+  return newlyAdded;
+}
+
+function queryBaleEvents({ from = "", to = "", line = "all", limit = 20000 } = {}) {
+  const lineStr = String(line || "all");
+  const filtered = baleEvents
+    .map(normalizeBaleEvent)
+    .filter((e) => e.delta > 0)
+    .filter((e) => (!from || e.tanggal >= from) && (!to || e.tanggal <= to))
+    .filter((e) => lineStr === "all" || e.line === lineStr);
+  filtered.sort((a, b) => a.ts - b.ts);
+  if (filtered.length > limit) {
+    return filtered.slice(filtered.length - limit);
+  }
+  return filtered;
 }
 
 function calcStatsForEvents(events) {
@@ -184,11 +301,19 @@ function getRecentBaleEventsByLine(limit = 5) {
 }
 
 // ============================================================
-// AUTO-SUGGEST START / STOP PRODUKSI DARI SUHU & FUEL SCADA
+// AUTO-SUGGEST START / STOP PRODUKSI (2-TAHAP: PRE-START + BALE-CONFIRMED)
 // ============================================================
 const PROD_THRESHOLDS = {
-  FUEL_START_STREAK: 8, // ~2 menit Fuel ON berturut-turut (8 x 15 dtk)
-  STOP_COOLDOWN_MS: 45 * 60 * 1000, // 45 menit Fuel OFF & tanpa bale baru dianggap Stop
+  WARMUP_TT1: 150,
+  WARMUP_TT2: 100,
+  COOL_TT2: 95,
+  PRE_START_STREAK: 8, // ~2 menit Damper ON + suhu hangat berturut-turut (8 x 15 dtk)
+  PRE_START_MAX_WINDOW_MS: 45 * 60 * 1000,
+  PRE_START_EXPIRY_MS: 60 * 60 * 1000,
+  DEFAULT_START_BACKDATE_MS: 15 * 60 * 1000,
+  STOP_FAST_IDLE_MS: 45 * 60 * 1000, // 45 menit tanpa Bale saat Damper OFF / TT2 < 95°C
+  STOP_HARD_IDLE_MS: 90 * 60 * 1000, // 90 menit tanpa Bale meski Damper masih ON
+  OPEN_PROBLEM_MAX_HOLD_MS: 4 * 3600 * 1000,
 };
 
 function fmtLocalTime(ts) {
@@ -204,12 +329,16 @@ function fmtLocalDate(ts) {
 function defaultLineProdState() {
   return {
     prodDate: "",
+    phase: "standby",
     isRunning: false,
     hotStreak: 0,
+    candidateStartTs: null,
     suggestedStart: null,
     suggestedStop: null,
+    lastBaleTs: null,
     lastActiveTs: null,
     coolSinceTs: null,
+    heldByProblem: false,
     lastTelemetry: null,
   };
 }
@@ -273,9 +402,14 @@ function evaluateProdTransition(prevState, reading) {
   let st = { ...defaultLineProdState(), ...prevState };
   const ts = Number(reading.ts) || Date.now();
   const curProdDate = getProductionDateStr(new Date(ts));
-  // Reset state otomatis saat berganti hari produksi (08:00 WIB) agar tidak nyangkut dari hari kemarin
+  // Reset state otomatis saat berganti hari produksi (08:00 WIB)
   if (st.prodDate && st.prodDate !== curProdDate) {
-    st = { ...defaultLineProdState(), prodDate: curProdDate };
+    let rolloverStop = null;
+    if (st.isRunning) {
+      const stopTs = st.lastBaleTs || st.lastActiveTs || ts;
+      rolloverStop = { tanggal: fmtLocalDate(stopTs), time: fmtLocalTime(stopTs) };
+    }
+    st = { ...defaultLineProdState(), prodDate: curProdDate, suggestedStop: rolloverStop };
   } else if (!st.prodDate) {
     st.prodDate = curProdDate;
   }
@@ -284,6 +418,7 @@ function evaluateProdTransition(prevState, reading) {
   const maxTt2 = Number(reading.maxTt2) || 0;
   const damperOn = Boolean(reading.damperOn ?? reading.fuelOn);
   const baleIncreased = Boolean(reading.baleIncreased);
+  const hasOpenBlockingProblem = Boolean(reading.hasOpenBlockingProblem);
 
   st.lastTelemetry = {
     maxTt1,
@@ -292,79 +427,135 @@ function evaluateProdTransition(prevState, reading) {
     updatedAt: new Date(ts).toISOString(),
   };
 
-  if (baleIncreased || damperOn) {
-    st.lastActiveTs = ts;
-    st.coolSinceTs = null;
-  }
-
   if (!st.isRunning) {
     if (baleIncreased) {
+      let startTs;
+      if (st.candidateStartTs && ts - st.candidateStartTs <= PROD_THRESHOLDS.PRE_START_EXPIRY_MS) {
+        startTs = Math.max(st.candidateStartTs, ts - PROD_THRESHOLDS.PRE_START_MAX_WINDOW_MS);
+      } else {
+        const dayStartMs = new Date(`${fmtLocalDate(ts)}T00:00:00`).getTime();
+        startTs = Math.max(dayStartMs, ts - PROD_THRESHOLDS.DEFAULT_START_BACKDATE_MS);
+      }
+      st.phase = "running";
       st.isRunning = true;
-      st.hotStreak = PROD_THRESHOLDS.FUEL_START_STREAK;
-      st.suggestedStart = { tanggal: fmtLocalDate(ts), time: fmtLocalTime(ts) };
+      st.hotStreak = PROD_THRESHOLDS.PRE_START_STREAK;
+      st.candidateStartTs = null;
+      st.suggestedStart = { tanggal: fmtLocalDate(startTs), time: fmtLocalTime(startTs) };
       st.suggestedStop = null;
+      st.lastBaleTs = ts;
       st.lastActiveTs = ts;
-    } else if (damperOn) {
+      st.coolSinceTs = null;
+      st.heldByProblem = false;
+    } else if (
+      damperOn &&
+      (maxTt1 >= PROD_THRESHOLDS.WARMUP_TT1 || maxTt2 >= PROD_THRESHOLDS.WARMUP_TT2)
+    ) {
       st.hotStreak += 1;
-      if (st.hotStreak >= PROD_THRESHOLDS.FUEL_START_STREAK) {
-        st.isRunning = true;
-        st.suggestedStart = { tanggal: fmtLocalDate(ts), time: fmtLocalTime(ts) };
-        st.suggestedStop = null;
-        st.lastActiveTs = ts;
+      if (st.hotStreak >= PROD_THRESHOLDS.PRE_START_STREAK) {
+        st.phase = "pre_start";
+        if (!st.candidateStartTs) {
+          st.candidateStartTs = ts - (PROD_THRESHOLDS.PRE_START_STREAK - 1) * 15000;
+        } else if (ts - st.candidateStartTs > PROD_THRESHOLDS.PRE_START_EXPIRY_MS) {
+          st.candidateStartTs = ts - PROD_THRESHOLDS.PRE_START_MAX_WINDOW_MS;
+        }
       }
     } else {
       st.hotStreak = 0;
+      if (st.candidateStartTs && ts - st.candidateStartTs > PROD_THRESHOLDS.PRE_START_EXPIRY_MS) {
+        st.candidateStartTs = null;
+        st.phase = "standby";
+      } else if (!st.candidateStartTs) {
+        st.phase = "standby";
+      }
     }
   } else {
-    if (!damperOn && !baleIncreased) {
-      if (!st.coolSinceTs) st.coolSinceTs = ts;
-      if (ts - st.coolSinceTs >= PROD_THRESHOLDS.STOP_COOLDOWN_MS) {
-        const stopTs = st.lastActiveTs || st.coolSinceTs;
-        st.isRunning = false;
-        st.hotStreak = 0;
-        st.suggestedStop = { tanggal: fmtLocalDate(stopTs), time: fmtLocalTime(stopTs) };
-        st.coolSinceTs = null;
-      }
-    } else {
+    st.phase = "running";
+    if (baleIncreased) {
+      st.lastBaleTs = ts;
+      st.lastActiveTs = ts;
       st.coolSinceTs = null;
+      st.heldByProblem = false;
+    } else {
+      const refLastBaleTs = st.lastBaleTs || st.lastActiveTs || ts;
+      if (!st.coolSinceTs) st.coolSinceTs = refLastBaleTs;
+      const idleMs = ts - refLastBaleTs;
+      const isDryerOffOrCool = !damperOn || maxTt2 < PROD_THRESHOLDS.COOL_TT2;
+      const thresholdMs = isDryerOffOrCool
+        ? PROD_THRESHOLDS.STOP_FAST_IDLE_MS
+        : PROD_THRESHOLDS.STOP_HARD_IDLE_MS;
+
+      if (idleMs >= thresholdMs) {
+        if (hasOpenBlockingProblem && idleMs < PROD_THRESHOLDS.OPEN_PROBLEM_MAX_HOLD_MS) {
+          st.heldByProblem = true;
+        } else {
+          st.isRunning = false;
+          st.phase = "standby";
+          st.hotStreak = 0;
+          st.candidateStartTs = null;
+          st.coolSinceTs = null;
+          st.heldByProblem = false;
+          st.suggestedStop = { tanggal: fmtLocalDate(refLastBaleTs), time: fmtLocalTime(refLastBaleTs) };
+        }
+      } else {
+        st.heldByProblem = false;
+      }
     }
   }
   return st;
 }
 
 function runProdDetectSelfTest() {
-  const baseTs = new Date("2026-12-17T08:00:00").getTime();
+  const baseTs = new Date("2026-12-20T08:00:00").getTime();
   const min = 60 * 1000;
   const results = [];
 
-  // Skenario 1: Start Pagi (Output Ball bertambah atau Fuel ON)
-  let s = defaultLineProdState();
-  s = evaluateProdTransition(s, { ts: baseTs, maxTt1: 90, maxTt2: 65, fuelOn: false, baleIncreased: false });
-  s = evaluateProdTransition(s, { ts: baseTs + 1 * min, maxTt1: 140, maxTt2: 95, fuelOn: true, baleIncreased: true });
+  // 1. Plant mati tapi Damper ON (TT1: 137°C, TT2: 73°C, Bale: 0) -> HARUS tetap stand-by
+  let s1 = defaultLineProdState();
+  for (let i = 0; i < 12; i++) {
+    s1 = evaluateProdTransition(s1, { ts: baseTs + i * 5 * min, maxTt1: 137, maxTt2: 73, damperOn: true, baleIncreased: false });
+  }
   results.push({
-    name: "1. Deteksi Start Pagi (Bale +1 / Fuel ON)",
-    pass: s.isRunning === true && Boolean(s.suggestedStart),
-    detail: `isRunning=${s.isRunning}, suggestedStart=${s.suggestedStart?.time || "-"}`,
+    name: "1. Plant Mati dgn Damper ON (TT1:137, TT2:73, Bale:0)",
+    pass: s1.isRunning === false && s1.phase === "standby",
+    detail: `phase=${s1.phase}, isRunning=${s1.isRunning}`,
   });
 
-  // Skenario 2: Jeda Istirahat / Downtime 25 menit (Fuel OFF, tanpa Bale < 45 mnt) -> TIDAK boleh Stop
-  s = evaluateProdTransition(s, { ts: baseTs + 240 * min, maxTt1: 135, maxTt2: 85, fuelOn: false, baleIncreased: false });
-  s = evaluateProdTransition(s, { ts: baseTs + 265 * min, maxTt1: 130, maxTt2: 82, fuelOn: false, baleIncreased: false });
-  s = evaluateProdTransition(s, { ts: baseTs + 270 * min, maxTt1: 145, maxTt2: 118, fuelOn: true, baleIncreased: true });
+  // 2. Pre-Start Warm-up (Damper ON + TT2>=100) -> pre_start, lalu +1 Bale -> running (backdated)
+  let s2 = defaultLineProdState();
+  for (let i = 0; i < 8; i++) {
+    s2 = evaluateProdTransition(s2, { ts: baseTs + i * 15000, maxTt1: 155, maxTt2: 108, damperOn: true, baleIncreased: false });
+  }
+  const preOk = s2.phase === "pre_start" && s2.isRunning === false;
+  s2 = evaluateProdTransition(s2, { ts: baseTs + 20 * min, maxTt1: 160, maxTt2: 115, damperOn: true, baleIncreased: true });
   results.push({
-    name: "2. Anti-False-Stop saat Istirahat / Downtime (< 45 mnt)",
-    pass: s.isRunning === true && s.suggestedStop === null,
-    detail: `isRunning=${s.isRunning}, suggestedStop=${s.suggestedStop || "null"}`,
+    name: "2. Pre-Start Warm-up -> Confirmed Start saat +1 Bale",
+    pass: preOk && s2.isRunning === true && Boolean(s2.suggestedStart),
+    detail: `preOk=${preOk}, isRunning=${s2.isRunning}, start=${s2.suggestedStart?.time || "-"}`,
   });
 
-  // Skenario 3: Selesai Produksi Malam (Fuel OFF & tanpa Bale >= 45 menit, walau TT1 masih 133°C) -> Stop tercatat mundur
-  const lastActive = baseTs + 270 * min;
-  s = evaluateProdTransition(s, { ts: baseTs + 900 * min, maxTt1: 135, maxTt2: 85, fuelOn: false, baleIncreased: false });
-  s = evaluateProdTransition(s, { ts: baseTs + 946 * min, maxTt1: 133, maxTt2: 83, fuelOn: false, baleIncreased: false });
+  // 3. Ditahan oleh Log Problem OPEN (60 mnt tanpa Bale tapi ada problem hambat produksi OPEN)
+  let s3 = evaluateProdTransition(s2, { ts: baseTs + 80 * min, maxTt1: 130, maxTt2: 85, damperOn: false, baleIncreased: false, hasOpenBlockingProblem: true });
   results.push({
-    name: "3. Deteksi Stop Malam setelah 45 mnt Idle (walau TT1 masih 133°C)",
-    pass: s.isRunning === false && Boolean(s.suggestedStop) && s.suggestedStop.time === fmtLocalTime(lastActive),
-    detail: `isRunning=${s.isRunning}, suggestedStop=${s.suggestedStop?.time || "-"}`,
+    name: "3. Tahan Stop saat ada Log Problem OPEN (60 mnt idle)",
+    pass: s3.isRunning === true && s3.heldByProblem === true,
+    detail: `isRunning=${s3.isRunning}, heldByProblem=${s3.heldByProblem}`,
+  });
+
+  // 4. Fast Auto-Stop (46 mnt tanpa Bale saat Damper OFF / TT2 < 95°C)
+  const lastBaleTs = baseTs + 20 * min;
+  let s4 = evaluateProdTransition(s2, { ts: lastBaleTs + 46 * min, maxTt1: 120, maxTt2: 80, damperOn: false, baleIncreased: false, hasOpenBlockingProblem: false });
+  results.push({
+    name: "4. Fast Auto-Stop (46 mnt tanpa Bale, Damper OFF)",
+    pass: s4.isRunning === false && s4.suggestedStop?.time === fmtLocalTime(lastBaleTs),
+    detail: `isRunning=${s4.isRunning}, stop=${s4.suggestedStop?.time || "-"}`,
+  });
+
+  // 5. Hard Auto-Stop (91 mnt tanpa Bale meski Damper ON & TT2 >= 95°C)
+  let s5 = evaluateProdTransition(s2, { ts: lastBaleTs + 91 * min, maxTt1: 155, maxTt2: 110, damperOn: true, baleIncreased: false, hasOpenBlockingProblem: false });
+  results.push({
+    name: "5. Hard Auto-Stop (91 mnt tanpa Bale walau Damper ON)",
+    pass: s5.isRunning === false && s5.suggestedStop?.time === fmtLocalTime(lastBaleTs),
+    detail: `isRunning=${s5.isRunning}, stop=${s5.suggestedStop?.time || "-"}`,
   });
 
   const passed = results.filter((r) => r.pass).length;
@@ -441,6 +632,26 @@ function calcDurationMinutesServer(sDate, sTime, eDate, eTime) {
   return diff < 0 ? 0 : diff;
 }
 
+let cachedOpenProblemLines = new Set();
+let cachedOpenProblemAt = 0;
+
+async function getOpenBlockingLines() {
+  const now = Date.now();
+  if (now - cachedOpenProblemAt < 60 * 1000) return cachedOpenProblemLines;
+  if (!SUPABASE_CFG.url || !SUPABASE_CFG.key) return cachedOpenProblemLines;
+  try {
+    const cutoffDate = fmtLocalDate(now - 2 * 24 * 3600 * 1000);
+    const rows = (await supabaseServerRest(
+      `problem_logs?menghambat_produksi=eq.true&jam_problem_selesai=eq.&tanggal_problem_masuk=gte.${cutoffDate}&select=line`
+    )) || [];
+    cachedOpenProblemLines = new Set(rows.map((r) => String(r.line || "")).filter(Boolean));
+    cachedOpenProblemAt = now;
+  } catch (err) {
+    console.warn("[SCADA] Gagal cek open problem:", err.message);
+  }
+  return cachedOpenProblemLines;
+}
+
 async function autoSyncProdSessionToSupabase(ln, prevSt, nextSt) {
   if (!SUPABASE_CFG.url || !SUPABASE_CFG.key) return;
   try {
@@ -483,8 +694,8 @@ async function autoSyncProdSessionToSupabase(ln, prevSt, nextSt) {
           return; // Sudah ada sesi berjalan hari ini
         }
       }
-      const todayRows = (await supabaseServerRest(`production_sessions?tanggal=eq.${nextSt.suggestedStart.tanggal}&line=eq.${ln}&select=id&limit=1`)) || [];
-      if (todayRows.length === 0) {
+      const dupRows = (await supabaseServerRest(`production_sessions?tanggal=eq.${nextSt.suggestedStart.tanggal}&line=eq.${ln}&waktu_mulai=eq.${encodeURIComponent(nextSt.suggestedStart.time)}&select=id&limit=1`)) || [];
+      if (dupRows.length === 0) {
         await supabaseServerRest("production_sessions", {
           method: "POST",
           body: JSON.stringify({
@@ -734,14 +945,13 @@ async function scrapeOutputBall() {
       updatedAt: new Date().toISOString(),
     };
 
-    const prevLinesSnapshot = lastSeenLines ? { ...lastSeenLines } : null;
-    recordBaleIncrements(freshData.lines);
     const nowTs = Date.now();
+    const confirmedEvents = recordBaleIncrements(freshData.lines, nowTs);
+    const confirmedLineSet = new Set(confirmedEvents.map((e) => String(e.line)));
+    const openBlockingLines = await getOpenBlockingLines();
     const tels = { "1": tel1, "2": tel2, "3": tel3 };
     for (const ln of ["1", "2", "3"]) {
-      const curBale = Number(freshData.lines[`line${ln}`]);
-      const prevBale = prevLinesSnapshot ? Number(prevLinesSnapshot[`line${ln}`]) : NaN;
-      const baleIncreased = Number.isFinite(curBale) && Number.isFinite(prevBale) && curBale > prevBale && curBale - prevBale <= 50;
+      const baleIncreased = confirmedLineSet.has(ln);
       const prevSt = prodDetectState[ln];
       const nextSt = evaluateProdTransition(prevSt, {
         ts: nowTs,
@@ -749,15 +959,16 @@ async function scrapeOutputBall() {
         maxTt2: tels[ln].maxTt2,
         damperOn: tels[ln].damperOn,
         baleIncreased,
+        hasOpenBlockingProblem: openBlockingLines.has(ln),
       });
-      if (!prevSt.isRunning && nextSt.isRunning) {
-        appendProdLog(ln, "START TERDETEKSI", `Bale:${baleIncreased ? "+1" : "0"} Damper:${tels[ln].damperOn ? "ON" : "OFF"} (TT1:${tels[ln].maxTt1}°C)`);
+      if (prevSt.phase !== "pre_start" && nextSt.phase === "pre_start" && !nextSt.isRunning) {
+        appendProdLog(ln, "PRE-START", `Warm-up terdeteksi, menunggu Bale pertama (TT1:${tels[ln].maxTt1}°C TT2:${tels[ln].maxTt2}°C)`);
+      } else if (!prevSt.isRunning && nextSt.isRunning) {
+        appendProdLog(ln, "START TERKONFIRMASI", `Bale keluar! Start di-backdate ke ${nextSt.suggestedStart?.time || "-"}`);
+      } else if (!prevSt.heldByProblem && nextSt.heldByProblem) {
+        appendProdLog(ln, "STOP DITAHAN (PROBLEM OPEN)", `Idle tanpa Bale ditahan karena ada Log Problem OPEN`);
       } else if (prevSt.isRunning && !nextSt.isRunning) {
-        appendProdLog(ln, "STOP TERDETEKSI", `Idle 45 mnt tanpa Damper & Bale (stop: ${nextSt.suggestedStop?.time || "-"})`);
-      } else if (!prevSt.coolSinceTs && nextSt.coolSinceTs) {
-        appendProdLog(ln, "IDLE MULAI", `Damper:OFF & tanpa Bale (TT1:${tels[ln].maxTt1}°C)`);
-      } else if (prevSt.coolSinceTs && !nextSt.coolSinceTs && nextSt.isRunning) {
-        appendProdLog(ln, "IDLE BATAL", `Aktif kembali (Bale:${baleIncreased ? "+1" : "0"} Damper:${tels[ln].damperOn ? "ON" : "OFF"})`);
+        appendProdLog(ln, "STOP TERDETEKSI", `Tidak ada Bale baru -> Stop tercatat di bale terakhir (${nextSt.suggestedStop?.time || "-"})`);
       }
       prodDetectState[ln] = nextSt;
       await autoSyncProdSessionToSupabase(ln, prevSt, nextSt);
@@ -821,6 +1032,7 @@ async function getScadaData(forceRefresh = false) {
       todayBaleRows: latestTodayBaleRows,
       liveCapacity: computeLiveCapacity(),
       prodDetect: prodDetectState,
+      recentBaleEvents: getRecentBaleEventsByLine(5),
     };
   }
   if (!inFlightPromise) {
@@ -1056,19 +1268,28 @@ const server = http.createServer(async (req, res) => {
           const mins = Math.max(0, Number(body.minutesElapsed) || 0);
           let st = defaultLineProdState();
           if (body.initialRunning) {
+            st.phase = "running";
             st.isRunning = true;
-            st.hotStreak = PROD_THRESHOLDS.START_STREAK;
+            st.hotStreak = PROD_THRESHOLDS.PRE_START_STREAK;
             st.suggestedStart = { tanggal: fmtLocalDate(baseTs - 3600 * 1000), time: fmtLocalTime(baseTs - 3600 * 1000) };
+            st.lastBaleTs = baseTs;
             st.lastActiveTs = baseTs;
           }
           const r = {
             ts: baseTs,
             maxTt1: Number(body.maxTt1) || 0,
             maxTt2: Number(body.maxTt2) || 0,
-            fuelOn: Boolean(body.fuelOn),
+            damperOn: Boolean(body.damperOn ?? body.fuelOn),
             baleIncreased: Boolean(body.baleIncreased),
+            hasOpenBlockingProblem: Boolean(body.hasOpenBlockingProblem),
           };
-          st = evaluateProdTransition(st, r);
+          if (!body.initialRunning && r.damperOn && !r.baleIncreased) {
+            for (let i = 0; i < PROD_THRESHOLDS.PRE_START_STREAK; i++) {
+              st = evaluateProdTransition(st, { ...r, ts: baseTs + i * 15000 });
+            }
+          } else {
+            st = evaluateProdTransition(st, r);
+          }
           if (mins > 0) {
             st = evaluateProdTransition(st, { ...r, ts: baseTs + mins * 60 * 1000 });
           }
@@ -1082,6 +1303,15 @@ const server = http.createServer(async (req, res) => {
     }
     const report = runProdDetectSelfTest();
     sendJson(res, 200, { ok: true, mode: "selftest", ...report });
+    return;
+  }
+
+  if (reqUrl.pathname === "/api/scada/bale-events" && req.method === "GET") {
+    const from = reqUrl.searchParams.get("from") || "";
+    const to = reqUrl.searchParams.get("to") || "";
+    const line = reqUrl.searchParams.get("line") || "all";
+    const limit = Math.min(50000, Math.max(1, Number(reqUrl.searchParams.get("limit")) || 20000));
+    sendJson(res, 200, { ok: true, events: queryBaleEvents({ from, to, line, limit }) });
     return;
   }
 

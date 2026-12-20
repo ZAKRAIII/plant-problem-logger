@@ -10,6 +10,11 @@ const state = {
   currentUser: null, // { id, username, full_name, role }
   baleToday: { tanggal: "", total_bale: 0, updated_at: "", updated_by: "" },
   baleHistory: [],
+  baleTimelineEvents: [],
+  baleTimelineUnit: 60,
+  baleTimelineScope: "trim",
+  baleGanttShowDowntime: true,
+  baleGanttPinnedKey: null,
   prodSessions: [],
   timbanganHistory: [],
   bunkerCalibrations: [],
@@ -163,6 +168,40 @@ function loadSession() {
   return null;
 }
 
+const USER_PERMITS = [
+  { key: "view_scada", label: "SCADA" },
+  { key: "manage_timbangan", label: "Timbangan" },
+  { key: "manage_equip", label: "Equipment" },
+  { key: "edit_all_logs", label: "Edit Semua" },
+  { key: "delete_logs", label: "Hapus Log" },
+  { key: "export_data", label: "Export CSV" },
+];
+
+function hasPermit(key) {
+  if (!state.currentUser) return false;
+  if (state.currentUser.role === "admin") return true;
+  return Boolean(state.currentUser.permissions && state.currentUser.permissions[key]);
+}
+
+function readPermitsFromGroup(groupId) {
+  const perms = {};
+  const el = $(groupId);
+  if (!el) return perms;
+  el.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+    if (cb.checked) perms[cb.value] = true;
+  });
+  return perms;
+}
+
+function setPermitsInGroup(groupId, perms) {
+  const el = $(groupId);
+  if (!el) return;
+  const p = perms && typeof perms === "object" ? perms : {};
+  el.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+    cb.checked = Boolean(p[cb.value]);
+  });
+}
+
 async function performLogin(username, password) {
   const hash = await sha256(password);
   if (!isSupabaseMode()) {
@@ -180,7 +219,12 @@ async function performLogin(username, password) {
         throw new Error("Username / password salah atau akun non-aktif.");
       }
       const u = rpcRows[0];
-      return { id: u.id, username: u.username, full_name: u.full_name, role: u.role };
+      let permissions = {};
+      try {
+        const permRows = await supabaseRest(`app_users?id=eq.${u.id}&select=permissions`);
+        if (permRows && permRows[0] && permRows[0].permissions) permissions = permRows[0].permissions;
+      } catch { }
+      return { id: u.id, username: u.username, full_name: u.full_name, role: u.role, permissions };
     }
   } catch (rpcErr) {
     // Jika RPC sudah terpasang dan menolak kredensial, langsung lempar error login
@@ -196,7 +240,12 @@ async function performLogin(username, password) {
   if (!rows || rows.length === 0) throw new Error("Username tidak ditemukan atau non-aktif.");
   const user = rows[0];
   if (user.pwd_hash !== hash) throw new Error("Password salah.");
-  return { id: user.id, username: user.username, full_name: user.full_name, role: user.role };
+  let permissions = {};
+  try {
+    const permRows = await supabaseRest(`app_users?id=eq.${user.id}&select=permissions`);
+    if (permRows && permRows[0] && permRows[0].permissions) permissions = permRows[0].permissions;
+  } catch { }
+  return { id: user.id, username: user.username, full_name: user.full_name, role: user.role, permissions };
 }
 
 function applyRoleUI() {
@@ -217,6 +266,19 @@ function applyRoleUI() {
   document.querySelectorAll(".guest-only").forEach((el) => {
     el.classList.toggle("hidden", !isGuestUser);
   });
+
+  // Permit khusus untuk teknisi yang diberi izin oleh Admin
+  const equipTabBtn = document.querySelector('.tab-btn[data-tab="equipTab"]');
+  if (equipTabBtn) equipTabBtn.classList.toggle("hidden", !(isAdminUser || hasPermit("manage_equip")));
+  if ($("dashTimbanganSection")) {
+    $("dashTimbanganSection").classList.toggle("hidden", !(isAdminUser || hasPermit("manage_timbangan")));
+  }
+  if ($("scadaOutputBall")?.closest(".card")) {
+    $("scadaOutputBall").closest(".card").classList.toggle("hidden", !(isAdminUser || hasPermit("view_scada")));
+  }
+  if ($("exportCsvBtn")) {
+    $("exportCsvBtn").classList.toggle("hidden", isGuestUser && !hasPermit("export_data"));
+  }
 
   // Update topbar
   const nameEl = $("currentUserName");
@@ -607,7 +669,10 @@ async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
 
   if (url === "/api/bootstrap" && method === "GET") {
-    const fetchUsers = isAdmin() ? supabaseRest("app_users?select=id,username,full_name,role,is_active&order=id.asc") : Promise.resolve([]);
+    const fetchUsers = isAdmin()
+      ? supabaseRest("app_users?select=id,username,full_name,role,is_active,permissions&order=id.asc")
+          .catch(() => supabaseRest("app_users?select=id,username,full_name,role,is_active&order=id.asc"))
+      : Promise.resolve([]);
     const [equipments, logsDesc, users] = await Promise.all([
       supabaseFetchAll("equipments?select=*&order=id.asc", 5000),
       supabaseFetchAll("problem_logs?select=*&order=id.desc", 20000),
@@ -717,6 +782,10 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
     $(btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "dashboardTab" && canViewDashboard()) {
+      renderDashBaleTimeline();
+      if (dashChartsVisible) renderDashCharts();
+    }
   });
 });
 
@@ -1325,10 +1394,10 @@ function renderDashboard() {
 function renderLogActionButtons(log, isResolved) {
   const cu = state.currentUser;
   if (!cu || cu.role === "guest") return "";
-  const isAdmin = cu.role === "admin";
+  const isAdminUser = cu.role === "admin";
   const isOwner = log.created_by_id && log.created_by_id === cu.id;
-  const canEdit = isAdmin || isOwner;
-  const canDelete = isAdmin;
+  const canEdit = isAdminUser || isOwner || hasPermit("edit_all_logs");
+  const canDelete = isAdminUser || hasPermit("delete_logs");
 
   let btns = "";
   if (!isResolved && canEdit) {
@@ -2951,6 +3020,7 @@ function renderAdminDashboard() {
 
   lastDashData = { rows, baleRows, prodRows };
   if (dashChartsVisible) renderDashCharts();
+  renderDashBaleTimeline();
   renderDashTimbangan();
 
   renderDashBaleTable(baleRows);
@@ -3243,7 +3313,7 @@ function renderUserTable() {
   if (!tbody) return;
   $("userCount").textContent = state.users.length;
   if (state.users.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px;">Belum ada user.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Belum ada user.</td></tr>`;
     return;
   }
   tbody.innerHTML = state.users.map((u) => {
@@ -3253,12 +3323,22 @@ function renderUserTable() {
     const activeBadge = u.is_active !== false
       ? `<span class="badge badge-resolved">Aktif</span>`
       : `<span class="badge badge-inactive">Non-aktif</span>`;
+    let permitHtml = `<span class="muted">-</span>`;
+    if (u.role === "admin") {
+      permitHtml = `<span class="badge badge-resolved">Semua (Admin)</span>`;
+    } else if (u.permissions && typeof u.permissions === "object") {
+      const granted = USER_PERMITS.filter((p) => u.permissions[p.key]);
+      if (granted.length > 0) {
+        permitHtml = granted.map((p) => `<span class="badge badge-cat" style="margin:1px 2px;">${escapeHtml(p.label)}</span>`).join(" ");
+      }
+    }
     return `
       <tr>
         <td class="mono">${u.id.slice(0, 8)}…</td>
         <td class="mono">${escapeHtml(u.username)}</td>
         <td>${escapeHtml(u.full_name || "-")}</td>
         <td>${roleBadge}</td>
+        <td>${permitHtml}</td>
         <td>${activeBadge}</td>
         <td>
           <button type="button" class="btn btn-ghost btn-sm" onclick="openEditUserModal('${u.id}')">Edit</button>
@@ -3275,12 +3355,13 @@ $("addUserForm") && $("addUserForm").addEventListener("submit", async (e) => {
   const full_name = $("newUserFullname").value.trim();
   const password = $("newUserPassword").value;
   const role = $("newUserRole").value;
+  const permissions = readPermitsFromGroup("newUserPermGroup");
   try {
     const pwd_hash = await sha256(password);
-    const rows = await supabaseRest("app_users?select=id,username,full_name,role,is_active", {
+    const rows = await supabaseRest("app_users?select=id,username,full_name,role,is_active,permissions", {
       method: "POST",
       headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ username, full_name, role, pwd_hash, is_active: true }),
+      body: JSON.stringify({ username, full_name, role, pwd_hash, is_active: true, permissions }),
     });
     state.users.push(rows[0]);
     $("addUserForm").reset();
@@ -3300,6 +3381,7 @@ window.openEditUserModal = function (id) {
   $("editUserRole").value = u.role;
   $("editUserPassword").value = "";
   $("editUserActive").checked = u.is_active !== false;
+  setPermitsInGroup("editUserPermGroup", u.permissions);
   $("editUserModal").classList.remove("hidden");
 };
 
@@ -3315,11 +3397,12 @@ $("editUserForm") && $("editUserForm").addEventListener("submit", async (e) => {
     full_name: $("editUserFullname").value.trim(),
     role: $("editUserRole").value,
     is_active: $("editUserActive").checked,
+    permissions: readPermitsFromGroup("editUserPermGroup"),
   };
   const newPwd = $("editUserPassword").value;
   if (newPwd) payload.pwd_hash = await sha256(newPwd);
   try {
-    const rows = await supabaseRest(`app_users?id=eq.${id}&select=id,username,full_name,role,is_active`, {
+    const rows = await supabaseRest(`app_users?id=eq.${id}&select=id,username,full_name,role,is_active,permissions`, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify(payload),
@@ -3636,8 +3719,31 @@ async function incrementBaleCounter(delta) {
     state.baleRecentEvents = state.baleRecentEvents || { "1": [], "2": [], "3": [] };
     const lnKey = String(selectedLine || "1");
     if (!Array.isArray(state.baleRecentEvents[lnKey])) state.baleRecentEvents[lnKey] = [];
-    state.baleRecentEvents[lnKey].unshift({ ts: Date.now(), line: lnKey, delta: addVal, manual: true });
+    const nowTs = Date.now();
+    state.baleRecentEvents[lnKey].unshift({ ts: nowTs, line: lnKey, delta: addVal, manual: true });
     state.baleRecentEvents[lnKey] = state.baleRecentEvents[lnKey].slice(0, 5);
+    state.baleTimelineEvents = mergeBaleTimelineEvents(state.baleTimelineEvents, [
+      { ts: nowTs, line: lnKey, delta: addVal, shift: selectedShift, totalAfter: saved.total_bale, source: "Manual" },
+    ]);
+    if (isSupabaseMode()) {
+      const nowDate = new Date(nowTs);
+      const prodDate = new Date(nowDate);
+      if (nowDate.getHours() < 8) prodDate.setDate(prodDate.getDate() - 1);
+      supabaseRest("bale_increment_events", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          event_ts: nowDate.toISOString(),
+          tanggal: todayStr,
+          prod_tanggal: getLocalDateStr(prodDate),
+          line: lnKey,
+          shift: selectedShift,
+          delta_bale: addVal,
+          total_after: saved.total_bale,
+          source: actor ? `Manual (${actor})` : "Manual",
+        }),
+      }).catch(() => {});
+    }
     renderBaleCounter();
     if (canViewDashboard()) renderAdminDashboard();
     showToast(`+${addVal} Bale Line ${selectedLine} (${selectedShift}) — Total: ${saved.total_bale}`);
@@ -3836,7 +3942,9 @@ function renderProdSuggestBox() {
       } else if (canEdit && running && det.suggestedStop) {
         actionHtml = ` <button type="button" class="btn btn-danger btn-sm" style="padding:2px 8px;font-size:11px;margin-left:6px;" onclick="applyScadaSuggestStop(${running.id},'${det.suggestedStop.tanggal}','${det.suggestedStop.time}')">⏹ Terapkan Stop ${escapeHtml(det.suggestedStop.time)}</button>`;
       }
-      const stateBadge = det.isRunning ? "🔥 Aktif" : "❄️ Stand-by";
+      const stateBadge = det.isRunning
+        ? (det.heldByProblem ? "⏸️ Aktif (Ditahan Problem OPEN)" : "🔥 Produksi Aktif")
+        : (det.phase === "pre_start" ? "⏳ Pre-Start (Menunggu Bale)" : "❄️ Stand-by");
       const damperVal = tel.damperOn ?? tel.fuelOn;
       return `<div style="margin-top:3px;">🌡️ <strong>Line ${ln}</strong>: TT1 <strong>${tel.maxTt1}°C</strong> • TT2 <strong>${tel.maxTt2}°C</strong> • Damper: <strong>${damperVal ? "ON" : "OFF"}</strong> (${stateBadge})${actionHtml}</div>`;
     })
@@ -3931,27 +4039,38 @@ $("closeProdTestModalBtn")?.addEventListener("click", closeProdTestModal);
 $("closeProdTestFooterBtn")?.addEventListener("click", closeProdTestModal);
 
 window.fillProdSimPreset = function (preset) {
-  if (preset === "start") {
+  if (preset === "plant_off") {
     $("simInitialState").value = "standby";
-    $("simTt1").value = 145;
-    $("simTt2").value = 125;
+    $("simTt1").value = 137;
+    $("simTt2").value = 73;
     $("simFuel").value = "true";
     $("simBale").value = "false";
+    if ($("simOpenProblem")) $("simOpenProblem").value = "false";
+    $("simMinutes").value = 30;
+  } else if (preset === "start") {
+    $("simInitialState").value = "standby";
+    $("simTt1").value = 155;
+    $("simTt2").value = 108;
+    $("simFuel").value = "true";
+    $("simBale").value = "true";
+    if ($("simOpenProblem")) $("simOpenProblem").value = "false";
     $("simMinutes").value = 5;
-  } else if (preset === "break") {
+  } else if (preset === "problem_hold") {
     $("simInitialState").value = "running";
-    $("simTt1").value = 105;
+    $("simTt1").value = 130;
     $("simTt2").value = 85;
     $("simFuel").value = "false";
     $("simBale").value = "false";
-    $("simMinutes").value = 20;
+    if ($("simOpenProblem")) $("simOpenProblem").value = "true";
+    $("simMinutes").value = 60;
   } else if (preset === "stop") {
     $("simInitialState").value = "running";
-    $("simTt1").value = 90;
-    $("simTt2").value = 70;
+    $("simTt1").value = 110;
+    $("simTt2").value = 80;
     $("simFuel").value = "false";
     $("simBale").value = "false";
-    $("simMinutes").value = 35;
+    if ($("simOpenProblem")) $("simOpenProblem").value = "false";
+    $("simMinutes").value = 50;
   }
 };
 
@@ -3962,8 +4081,9 @@ $("runProdSimBtn")?.addEventListener("click", async () => {
     initialRunning: $("simInitialState").value === "running",
     maxTt1: Number($("simTt1").value) || 0,
     maxTt2: Number($("simTt2").value) || 0,
-    fuelOn: $("simFuel").value === "true",
+    damperOn: $("simFuel").value === "true",
     baleIncreased: $("simBale").value === "true",
+    hasOpenBlockingProblem: $("simOpenProblem")?.value === "true",
     minutesElapsed: Number($("simMinutes").value) || 0,
   };
   try {
@@ -3979,16 +4099,22 @@ $("runProdSimBtn")?.addEventListener("click", async () => {
     let cls = "pfd-side";
     if (!payload.initialRunning && st.isRunning) {
       cls = "pfd-parallel-ok";
-      statusText = `🔥 <strong>START TERDETEKSI!</strong> Sistem menyarankan Start di jam <strong>${escapeHtml(st.suggestedStart?.time || "-")}</strong>.`;
+      statusText = `🔥 <strong>START TERKONFIRMASI (+Bale)!</strong> Sesi dicatat mulai <strong>${escapeHtml(st.suggestedStart?.time || "-")}</strong>.`;
+    } else if (!payload.initialRunning && st.phase === "pre_start") {
+      cls = "pfd-side";
+      statusText = `⏳ <strong>PRE-START (Menunggu Bale):</strong> Warm-up terdeteksi, belum disimpan ke DB sampai minimal +1 Bale keluar.`;
+    } else if (payload.initialRunning && st.isRunning && st.heldByProblem) {
+      cls = "pfd-parallel-ok";
+      statusText = `⏸️ <strong>DITAHAN PROBLEM OPEN:</strong> Tidak ada Bale baru, namun Auto-Stop ditahan karena ada Log Problem Hambat Produksi yang masih OPEN.`;
     } else if (payload.initialRunning && !st.isRunning && st.suggestedStop) {
       cls = "pfd-series";
-      statusText = `⏹ <strong>STOP TERDETEKSI!</strong> Setelah cooldown ≥ 30 mnt, sistem menyarankan Stop (tercatat mundur ke aktivitas terakhir: <strong>${escapeHtml(st.suggestedStop.time)}</strong>).`;
+      statusText = `⏹ <strong>AUTO-STOP TERDETEKSI!</strong> Tanpa Bale baru melewati batas waktu → Stop dicatat mundur ke Bale terakhir: <strong>${escapeHtml(st.suggestedStop.time)}</strong>.`;
     } else if (payload.initialRunning && st.isRunning) {
       cls = "pfd-parallel-ok";
-      statusText = `✅ <strong>TETAP AKTIF (Tidak Putus):</strong> Kondisi belum memenuhi syarat Stop (suhu masih hangat atau durasi dingin < 30 mnt) → jeda istirahat/downtime aman!`;
+      statusText = `✅ <strong>TETAP AKTIF:</strong> Belum melewati batas idle tanpa Bale (45 mnt saat Damper OFF / 90 mnt saat Damper ON).`;
     } else {
       cls = "pfd-side";
-      statusText = `❄️ <strong>TETAP STAND-BY:</strong> Suhu/bale belum memenuhi syarat Start (butuh TT1 ≥ 130°C, TT2 ≥ 120°C, atau ada Bale baru).`;
+      statusText = `❄️ <strong>TETAP STAND-BY:</strong> Tidak ada Bale baru dan suhu belum masuk kriteria Warm-up (Damper ON + TT1≥150°C atau TT2≥100°C).`;
     }
     resBox.className = `pfd-flow-banner ${cls}`;
     resBox.innerHTML = statusText;
@@ -4309,6 +4435,13 @@ async function loadScadaOutputBall(forceRefresh = false) {
     }
     if (json.data.recentBaleEvents && typeof json.data.recentBaleEvents === "object") {
       state.baleRecentEvents = json.data.recentBaleEvents;
+      const flatRecent = Object.values(json.data.recentBaleEvents).flat();
+      if (flatRecent.length > 0) {
+        state.baleTimelineEvents = mergeBaleTimelineEvents(state.baleTimelineEvents, flatRecent);
+        if (canViewDashboard() && $("dashboardTab")?.classList.contains("active")) {
+          renderDashBaleTimeline();
+        }
+      }
       renderBaleCounter();
     }
     if (json.data.autoBale && typeof json.data.autoBale === "object") {
@@ -4535,7 +4668,7 @@ setInterval(async () => {
     const data = await api("/api/bootstrap");
     state.logs = data.logs || state.logs;
     state.equipments = data.equipments || state.equipments;
-    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory()]);
+    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory(), loadBaleTimelineEvents(false)]);
     renderKPIs();
     renderCategoryBars();
     renderLogsTable();
@@ -4569,7 +4702,7 @@ async function loadAppData() {
     populateSelectOptions();
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
-    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory()]);
+    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory(), loadBaleTimelineEvents(false)]);
     if (isAdmin()) loadTimbanganData(false);
     renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
@@ -4805,6 +4938,746 @@ function renderStandaloneMediaViewer() {
   `;
   return true;
 }
+
+// ============================================================
+// TIMELINE UPDATE BALE RDF (Swimlane Gantt + Downtime Overlay)
+// ============================================================
+let ganttInspectMap = new Map();
+
+function parseLogIntervalMs(log) {
+  if (!log || !log.tanggal_problem_masuk || !log.jam_problem_masuk) return null;
+  const sTime = log.jam_problem_masuk.length === 5 ? `${log.jam_problem_masuk}:00` : log.jam_problem_masuk;
+  const startMs = new Date(`${log.tanggal_problem_masuk}T${sTime}`).getTime();
+  if (!Number.isFinite(startMs)) return null;
+  const isOpen = !(log.tanggal_problem_selesai && log.jam_problem_selesai);
+  let endMs = Date.now();
+  if (!isOpen) {
+    const eTime = log.jam_problem_selesai.length === 5 ? `${log.jam_problem_selesai}:00` : log.jam_problem_selesai;
+    const parsed = new Date(`${log.tanggal_problem_selesai}T${eTime}`).getTime();
+    if (Number.isFinite(parsed)) endMs = parsed;
+  }
+  return { startMs, endMs: Math.max(startMs + 60000, endMs), isOpen };
+}
+
+function parseProdSessionIntervalMs(s) {
+  if (!s || !s.tanggal || !s.waktu_mulai) return null;
+  const sTime = s.waktu_mulai.length === 5 ? `${s.waktu_mulai}:00` : s.waktu_mulai;
+  const startMs = new Date(`${s.tanggal}T${sTime}`).getTime();
+  if (!Number.isFinite(startMs)) return null;
+  const isLive = !s.waktu_selesai;
+  let endMs = Date.now();
+  if (!isLive) {
+    const eDate = inferProdEndDate(s);
+    const eTime = s.waktu_selesai.length === 5 ? `${s.waktu_selesai}:00` : s.waktu_selesai;
+    const parsed = new Date(`${eDate}T${eTime}`).getTime();
+    if (Number.isFinite(parsed)) endMs = parsed;
+  }
+  return { startMs, endMs: Math.max(startMs + 60000, endMs), isLive };
+}
+
+function computeGanttWindow({ filteredEvents, downtimeItems, sessionItems, dFrom, dTo, unitMin, scope }) {
+  const stepMs = unitMin * 60 * 1000;
+  const todayStr = getLocalDateStr();
+  const includesToday = (!dFrom || dFrom <= todayStr) && (!dTo || dTo >= todayStr);
+
+  const allTs = [];
+  for (const ev of filteredEvents) allTs.push(ev.ts);
+  for (const dt of downtimeItems) { allTs.push(dt.startMs, dt.endMs); }
+  for (const ss of sessionItems) { allTs.push(ss.startMs, ss.endMs); }
+
+  const minAct = allTs.length > 0 ? Math.min(...allTs) : null;
+  const maxAct = allTs.length > 0 ? Math.max(...allTs) : null;
+
+  let windowStartMs;
+  let windowEndMs;
+
+  if (scope === "3h") {
+    const anchorEnd = includesToday
+      ? floorToBucketMs(Date.now(), unitMin) + stepMs
+      : maxAct !== null
+        ? floorToBucketMs(maxAct, unitMin) + stepMs
+        : floorToBucketMs(new Date(`${dTo || todayStr}T23:59:00`).getTime(), unitMin) + stepMs;
+    windowEndMs = anchorEnd;
+    windowStartMs = windowEndMs - 3 * 3600 * 1000;
+  } else if (scope === "24h") {
+    const endDate = dTo || (maxAct ? getLocalDateStr(new Date(maxAct)) : todayStr);
+    const startDate = dFrom || endDate;
+    windowStartMs = new Date(`${startDate}T00:00:00`).getTime();
+    windowEndMs = new Date(`${endDate}T23:59:59`).getTime() + 1000;
+    const maxSpanMs = unitMin === 1 ? 24 * 3600 * 1000 : unitMin === 30 ? 7 * 24 * 3600 * 1000 : 14 * 24 * 3600 * 1000;
+    if (windowEndMs - windowStartMs > maxSpanMs) {
+      windowStartMs = windowEndMs - maxSpanMs;
+    }
+  } else {
+    // trim: potong otomatis dari aktivitas pertama s/d terakhir
+    if (minAct !== null && maxAct !== null) {
+      windowStartMs = floorToBucketMs(minAct, unitMin);
+      windowEndMs = floorToBucketMs(maxAct, unitMin) + stepMs;
+      const minSpanMs = unitMin === 1 ? 30 * 60 * 1000 : unitMin === 30 ? 4 * 3600 * 1000 : 6 * 3600 * 1000;
+      if (windowEndMs - windowStartMs < minSpanMs) {
+        windowEndMs = windowStartMs + minSpanMs;
+      }
+      const maxSpanMs = unitMin === 1 ? 24 * 3600 * 1000 : unitMin === 30 ? 7 * 24 * 3600 * 1000 : 14 * 24 * 3600 * 1000;
+      if (windowEndMs - windowStartMs > maxSpanMs) {
+        windowStartMs = windowEndMs - maxSpanMs;
+      }
+    } else {
+      const refDate = dTo || todayStr;
+      windowStartMs = new Date(`${refDate}T08:00:00`).getTime();
+      windowEndMs = new Date(`${refDate}T20:00:00`).getTime();
+    }
+  }
+
+  if (!Number.isFinite(windowStartMs) || !Number.isFinite(windowEndMs) || windowEndMs <= windowStartMs) {
+    const refDate = dTo || todayStr;
+    windowStartMs = new Date(`${refDate}T08:00:00`).getTime();
+    windowEndMs = windowStartMs + Math.max(stepMs, 12 * 3600 * 1000);
+  }
+  return { windowStartMs, windowEndMs };
+}
+
+function renderGanttInspector(key, isPinned = false) {
+  const el = $("baleGanttInspector");
+  if (!el) return;
+  if (!key || !ganttInspectMap.has(key)) {
+    el.innerHTML = `<span class="muted">💡 Arahkan kursor atau klik blok/pin pada grafik Gantt di atas untuk melihat rincian jam keluar tiap bale atau detail kendala mesin.</span>`;
+    return;
+  }
+  const item = ganttInspectMap.get(key);
+  const unpinBtn = isPinned
+    ? `<button type="button" id="unpinGanttInspectorBtn" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px;">✕ Lepas Pin</button>`
+    : `<span class="muted" style="font-size:11px;">Klik blok untuk pin</span>`;
+
+  if (item.type === "downtime") {
+    const l = item.log;
+    const statusBadge = item.isOpen
+      ? `<span class="badge badge-open">Open (Berjalan)</span>`
+      : `<span class="badge badge-resolved">Resolved</span>`;
+    const impactBadge = l.menghambat_produksi === true
+      ? `<span class="badge badge-critical">Hambat Produksi</span>`
+      : `<span class="badge badge-moderate">Lokal Alat</span>`;
+    const timeRange = `${l.jam_problem_masuk || "-"} – ${item.isOpen ? "Sekarang" : (l.jam_problem_selesai || "-")}`;
+    el.innerHTML = `
+      <div style="flex:1;min-width:240px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong>🔴 Downtime Line ${escapeHtml(l.line)} — ${escapeHtml(l.kode)} (${escapeHtml(l.nama_equipment)})</strong>
+          ${impactBadge} ${statusBadge}
+        </div>
+        <div style="margin-top:4px;">${escapeHtml(l.deskripsi_kendala || "-")}</div>
+        <div class="muted" style="font-size:11.5px;margin-top:3px;">Waktu: <span class="mono">${escapeHtml(l.tanggal_problem_masuk)} ${escapeHtml(timeRange)}</span> • Durasi: <strong>${formatDuration(item.minutes)}</strong></div>
+      </div>
+      <div>${unpinBtn}</div>
+    `;
+    return;
+  }
+
+  // Bale block or pin
+  const sortedEvs = item.events.toSorted((a, b) => a.ts - b.ts);
+  const chipsHtml = sortedEvs
+    .map((ev) => {
+      const tStr = new Date(ev.ts).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      return `<span class="inspector-chip"><strong>+${ev.delta}</strong> @ ${escapeHtml(tStr)}</span>`;
+    })
+    .join("");
+  const tons = (item.total * 0.8).toFixed(1);
+  el.innerHTML = `
+    <div style="flex:1;min-width:240px;">
+      <div>
+        <strong>📦 Line ${escapeHtml(item.line)}</strong> • Slot <span class="mono">${escapeHtml(item.slotLabel)}</span>
+        — <strong>+${item.total} Bale</strong> <span class="muted">(${tons} Ton • ${sortedEvs.length} kali keluar)</span>
+      </div>
+      <div class="inspector-time-chips">${chipsHtml}</div>
+    </div>
+    <div>${unpinBtn}</div>
+  `;
+}
+
+function renderDashBaleTimeline(shouldAutoScroll = false) {
+  const card = $("dashBaleTimelineCard");
+  if (!card) return;
+  const metaEl = $("baleTimelineMeta");
+  const noticeEl = $("baleTimelineNotice");
+  const sumEl = $("baleTimelineSummary");
+  const boardEl = $("baleGanttBoard");
+  const tbody = $("dashBaleTimelineBody");
+  const tblSummary = $("baleTimelineTableSummary");
+
+  const unitMin = Number(state.baleTimelineUnit) || 60;
+  const scope = state.baleTimelineScope || "trim";
+  const stepMs = unitMin * 60 * 1000;
+  const unitLabel = unitMin === 1 ? "Menit" : unitMin === 30 ? "30 Menit" : "Jam";
+
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const lineFilter = $("dashFilterLine")?.value || "all";
+  const shiftFilter = $("dashFilterShift")?.value || "all";
+
+  const filteredEvents = (state.baleTimelineEvents || []).filter((ev) => {
+    if (dFrom && ev.tanggal < dFrom) return false;
+    if (dTo && ev.tanggal > dTo) return false;
+    if (lineFilter !== "all" && String(ev.line) !== String(lineFilter)) return false;
+    if (shiftFilter !== "all" && String(ev.shift) !== String(shiftFilter)) return false;
+    return true;
+  });
+
+  const histTotalBale = getFilteredBaleHistory().reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
+  if (noticeEl) {
+    if (filteredEvents.length === 0 && histTotalBale > 0) {
+      noticeEl.classList.remove("hidden");
+      noticeEl.innerHTML =
+        `ℹ️ Terdapat total <strong>${histTotalBale} Bale</strong> pada rekap harian untuk filter ini, tetapi belum ada timestamp event per penambahan bale. ` +
+        `Timeline otomatis terisi setiap kali SCADA mendeteksi penambahan bale baru (atau saat Anda menjalankan <code>sql/11_bale_timeline_events_schema.sql</code> untuk penyimpanan cloud jangka panjang).`;
+    } else {
+      noticeEl.classList.add("hidden");
+      noticeEl.innerHTML = "";
+    }
+  }
+
+  const showDt = state.baleGanttShowDowntime !== false;
+  const downtimeItems = [];
+  if (showDt) {
+    for (const l of getDashFilteredLogs()) {
+      const iv = parseLogIntervalMs(l);
+      if (!iv) continue;
+      const { minutes } = getEffectiveDurationMinutes(l);
+      downtimeItems.push({ ...iv, line: String(l.line || "1"), log: l, minutes });
+    }
+  }
+  const sessionItems = [];
+  if (showDt) {
+    for (const s of getFilteredProdSessions()) {
+      const iv = parseProdSessionIntervalMs(s);
+      if (!iv) continue;
+      sessionItems.push({ ...iv, line: String(s.line || "1"), session: s });
+    }
+  }
+
+  const { windowStartMs, windowEndMs } = computeGanttWindow({
+    filteredEvents,
+    downtimeItems,
+    sessionItems,
+    dFrom,
+    dTo,
+    unitMin,
+    scope,
+  });
+  const spanMs = Math.max(stepMs, windowEndMs - windowStartMs);
+  const slotCount = Math.max(1, Math.round(spanMs / stepMs));
+  const multiDay = getLocalDateStr(new Date(windowStartMs)) !== getLocalDateStr(new Date(windowEndMs - 1000));
+
+  const minSlotPx = unitMin === 1
+    ? (slotCount <= 90 ? 16 : slotCount <= 240 ? 11 : 7)
+    : unitMin === 30 ? 38 : 50;
+  const trackPx = slotCount * minSlotPx;
+
+  const visibleLines = lineFilter !== "all" && ["1", "2", "3"].includes(lineFilter)
+    ? [lineFilter]
+    : ["1", "2", "3"];
+  const lineRgb = { "1": "37, 99, 235", "2": "217, 119, 6", "3": "5, 150, 105" };
+  const lineHex = { "1": "#2563eb", "2": "#d97706", "3": "#059669" };
+
+  ganttInspectMap = new Map();
+
+  // Build axis ticks (target ~8-14 readable labels)
+  const tickStepHours = spanMs <= 4 * 3600 * 1000 ? 0.5
+    : spanMs <= 14 * 3600 * 1000 ? 1
+    : spanMs <= 36 * 3600 * 1000 ? 2
+    : spanMs <= 96 * 3600 * 1000 ? 6
+    : 24;
+  const tickStepMs = tickStepHours * 3600 * 1000;
+  const firstTickMs = Math.ceil(windowStartMs / tickStepMs) * tickStepMs;
+  let axisHtml = "";
+  let gridLinesHtml = "";
+  for (let t = firstTickMs; t < windowEndMs; t += tickStepMs) {
+    const pct = ((t - windowStartMs) / spanMs) * 100;
+    const label = multiDay ? formatShortDateHm(t) : formatHm(t);
+    axisHtml += `<div class="gantt-axis-tick" style="left:${pct.toFixed(4)}%;">${escapeHtml(label)}</div>`;
+    gridLinesHtml += `<div class="gantt-grid-line" style="left:${pct.toFixed(4)}%;"></div>`;
+  }
+
+  // Group events per line & bucket
+  const eventsByLine = { "1": [], "2": [], "3": [] };
+  for (const ev of filteredEvents) {
+    if (ev.ts >= windowStartMs && ev.ts < windowEndMs && eventsByLine[ev.line]) {
+      eventsByLine[ev.line].push(ev);
+    }
+  }
+
+  const totalBySlot = new Map();
+  let rowsHtml = "";
+
+  for (const ln of visibleLines) {
+    const lnEvs = eventsByLine[ln] || [];
+    const lnTotal = lnEvs.reduce((s, e) => s + e.delta, 0);
+    const lnTons = (lnTotal * 0.8).toFixed(1);
+
+    // Production session bands
+    let bandsHtml = "";
+    for (const ss of sessionItems) {
+      if (ss.line !== ln) continue;
+      const sMs = Math.max(windowStartMs, ss.startMs);
+      const eMs = Math.min(windowEndMs, ss.endMs);
+      if (eMs <= sMs) continue;
+      const leftPct = ((sMs - windowStartMs) / spanMs) * 100;
+      const widthPct = ((eMs - sMs) / spanMs) * 100;
+      bandsHtml += `<div class="gantt-prod-band ${ss.isLive ? "" : "has-stop"}" style="left:${leftPct.toFixed(4)}%;width:${widthPct.toFixed(4)}%;"></div>`;
+    }
+
+    // Downtime blocks
+    let dtHtml = "";
+    for (const dt of downtimeItems) {
+      if (dt.line !== ln) continue;
+      const sMs = Math.max(windowStartMs, dt.startMs);
+      const eMs = Math.min(windowEndMs, dt.endMs);
+      if (eMs <= sMs) continue;
+      const leftPct = ((sMs - windowStartMs) / spanMs) * 100;
+      const widthPct = Math.max(0.35, ((eMs - sMs) / spanMs) * 100);
+      const isProd = dt.log.menghambat_produksi === true;
+      const key = `dt-${dt.log.id}`;
+      ganttInspectMap.set(key, { type: "downtime", line: ln, log: dt.log, minutes: dt.minutes, isOpen: dt.isOpen });
+      const pinnedCls = state.baleGanttPinnedKey === key ? " is-pinned" : "";
+      const label = isProd ? escapeHtml(dt.log.kode || "DT") : "";
+      dtHtml += `<button type="button" class="gantt-dt-block ${isProd ? "dt-prod" : "dt-local"}${pinnedCls}" data-gantt-key="${key}" style="left:${leftPct.toFixed(4)}%;width:${widthPct.toFixed(4)}%;" title="${escapeHtml(dt.log.kode)}: ${escapeHtml(dt.log.deskripsi_kendala)}">${label}</button>`;
+    }
+
+    // Bale pins (1m) or heatmap blocks (30m / 60m)
+    const slotMap = new Map();
+    for (const ev of lnEvs) {
+      const bTs = floorToBucketMs(ev.ts, unitMin);
+      let b = slotMap.get(bTs);
+      if (!b) {
+        b = { ts: bTs, total: 0, events: [] };
+        slotMap.set(bTs, b);
+      }
+      b.total += ev.delta;
+      b.events.push(ev);
+
+      let tot = totalBySlot.get(bTs);
+      if (!tot) {
+        tot = { ts: bTs, l1: 0, l2: 0, l3: 0, total: 0, events: [] };
+        totalBySlot.set(bTs, tot);
+      }
+      if (ln === "1") tot.l1 += ev.delta;
+      else if (ln === "2") tot.l2 += ev.delta;
+      else if (ln === "3") tot.l3 += ev.delta;
+      tot.total += ev.delta;
+      tot.events.push(ev);
+    }
+
+    const sortedSlots = Array.from(slotMap.values()).toSorted((a, b) => a.ts - b.ts);
+    const maxSlotTotal = Math.max(1, ...sortedSlots.map((s) => s.total));
+    let baleHtml = "";
+
+    if (unitMin === 1) {
+      let lastLabelPx = -999;
+      for (const s of sortedSlots) {
+        const pct = ((s.ts + 30000 - windowStartMs) / spanMs) * 100;
+        const pxX = (pct / 100) * trackPx;
+        const showTime = pxX - lastLabelPx >= 34;
+        if (showTime) lastLabelPx = pxX;
+        const key = `bale-L${ln}-${s.ts}`;
+        const slotLabel = multiDay ? `${getLocalDateStr(new Date(s.ts))} ${formatHm(s.ts)}` : formatHm(s.ts);
+        ganttInspectMap.set(key, { type: "bale", line: ln, slotLabel, total: s.total, events: s.events });
+        const pinnedCls = state.baleGanttPinnedKey === key ? " is-pinned" : "";
+        baleHtml += `
+          <button type="button" class="gantt-bale-pin${pinnedCls}" data-gantt-key="${key}" style="--line-rgb:${lineRgb[ln]};left:${pct.toFixed(4)}%;" aria-label="Line ${ln} pukul ${slotLabel}: +${s.total} bale">
+            <span class="gantt-pin-badge">+${s.total}</span>
+            <span class="gantt-pin-stem"></span>
+            ${showTime ? `<span class="gantt-pin-time">${escapeHtml(formatHm(s.ts))}</span>` : `<span class="gantt-pin-time" style="visibility:hidden;">00:00</span>`}
+          </button>
+        `;
+      }
+    } else {
+      for (const s of sortedSlots) {
+        const leftPct = ((s.ts - windowStartMs) / spanMs) * 100;
+        const widthPct = (stepMs / spanMs) * 100;
+        const blockPx = (widthPct / 100) * trackPx;
+        const alpha = (0.48 + 0.5 * (s.total / maxSlotTotal)).toFixed(2);
+        const sortedEvs = s.events.toSorted((a, b) => a.ts - b.ts);
+        const subTime = sortedEvs.length === 1
+          ? formatHm(sortedEvs[0].ts)
+          : `${formatHm(sortedEvs[0].ts)}–${formatHm(sortedEvs[sortedEvs.length - 1].ts)}`;
+        const key = `bale-L${ln}-${s.ts}`;
+        const slotLabel = `${formatHm(s.ts)} – ${formatHm(s.ts + stepMs)}`;
+        ganttInspectMap.set(key, { type: "bale", line: ln, slotLabel, total: s.total, events: sortedEvs });
+        const pinnedCls = state.baleGanttPinnedKey === key ? " is-pinned" : "";
+        baleHtml += `
+          <button type="button" class="gantt-bale-block${pinnedCls}" data-gantt-key="${key}" style="--line-rgb:${lineRgb[ln]};--heat-alpha:${alpha};left:calc(${leftPct.toFixed(4)}% + 1px);width:calc(${widthPct.toFixed(4)}% - 2px);" aria-label="Line ${ln} ${slotLabel}: +${s.total} bale">
+            <span class="gantt-block-count">+${s.total}</span>
+            ${blockPx >= 46 ? `<span class="gantt-block-sub">${escapeHtml(subTime)}</span>` : ""}
+          </button>
+        `;
+      }
+    }
+
+    rowsHtml += `
+      <div class="bale-gantt-row">
+        <div class="bale-gantt-label">
+          <div class="bale-gantt-label-title"><span class="bale-gantt-label-dot" style="background:${lineHex[ln]};"></span>Line ${ln}</div>
+          <div class="bale-gantt-label-sub">${lnTotal} Bale • ${lnTons} T</div>
+        </div>
+        <div class="bale-gantt-track" style="width:${trackPx}px;min-width:calc(100% - 138px);">
+          ${gridLinesHtml}${bandsHtml}${dtHtml}${baleHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  // Total summary row when viewing all lines
+  let totalRowHtml = "";
+  if (visibleLines.length > 1) {
+    let totalChipsHtml = "";
+    if (unitMin > 1) {
+      for (const s of totalBySlot.values()) {
+        const leftPct = ((s.ts - windowStartMs) / spanMs) * 100;
+        const widthPct = (stepMs / spanMs) * 100;
+        totalChipsHtml += `<div class="gantt-total-chip" style="left:calc(${leftPct.toFixed(4)}% + 1px);width:calc(${widthPct.toFixed(4)}% - 2px);">+${s.total}</div>`;
+      }
+    }
+    const grandTotal = filteredEvents.filter((e) => e.ts >= windowStartMs && e.ts < windowEndMs).reduce((a, b) => a + b.delta, 0);
+    totalRowHtml = `
+      <div class="bale-gantt-total-row">
+        <div class="bale-gantt-label">
+          <div class="bale-gantt-label-title">Total</div>
+          <div class="bale-gantt-label-sub">${grandTotal} Bale • ${(grandTotal * 0.8).toFixed(1)} T</div>
+        </div>
+        <div class="bale-gantt-track" style="width:${trackPx}px;min-width:calc(100% - 138px);">
+          ${gridLinesHtml}${totalChipsHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  if (boardEl) {
+    boardEl.innerHTML = `
+      <div class="bale-gantt-header-row">
+        <div class="bale-gantt-label">
+          <div class="bale-gantt-label-title" style="font-size:12px;">Line / Jam</div>
+        </div>
+        <div class="bale-gantt-axis" style="width:${trackPx}px;min-width:calc(100% - 138px);">${axisHtml}</div>
+      </div>
+      ${rowsHtml}
+      ${totalRowHtml}
+    `;
+  }
+
+  // Keep pinned inspector in sync
+  if (state.baleGanttPinnedKey && ganttInspectMap.has(state.baleGanttPinnedKey)) {
+    renderGanttInspector(state.baleGanttPinnedKey, true);
+  } else {
+    state.baleGanttPinnedKey = null;
+    renderGanttInspector(null, false);
+  }
+
+  // Summary strip
+  const windowLabel = `${multiDay ? formatShortDateHm(windowStartMs) : formatHm(windowStartMs)} – ${multiDay ? formatShortDateHm(windowEndMs) : formatHm(windowEndMs)}`;
+  if (metaEl) {
+    metaEl.textContent = `Satuan: Per ${unitLabel} • Rentang: ${windowLabel} • ${filteredEvents.length} event tercatat`;
+  }
+
+  if (sumEl) {
+    const totalBale = filteredEvents.reduce((s, e) => s + e.delta, 0);
+    const totalTons = (totalBale * 0.8).toFixed(1);
+    const firstEvTs = filteredEvents.length > 0 ? filteredEvents[0].ts : null;
+    const lastEvTs = filteredEvents.length > 0 ? filteredEvents[filteredEvents.length - 1].ts : null;
+    const activeRangeStr = firstEvTs && lastEvTs
+      ? `${formatHm(firstEvTs)} – ${formatHm(lastEvTs)}`
+      : "-";
+
+    const activeBuckets = Array.from(totalBySlot.values()).toSorted((a, b) => a.ts - b.ts);
+    let peakSlot = null;
+    for (const b of activeBuckets) {
+      if (!peakSlot || b.total > peakSlot.total) peakSlot = b;
+    }
+
+    // Intra-line average cycle time (<= 60 min gaps)
+    const cycleGapsSec = [];
+    for (const ln of ["1", "2", "3"]) {
+      const evs = filteredEvents.filter((e) => e.line === ln);
+      for (let i = 1; i < evs.length; i++) {
+        const dtSec = Math.round((evs[i].ts - evs[i - 1].ts) / 1000);
+        if (dtSec > 0 && dtSec <= 3600) {
+          cycleGapsSec.push(Math.round(dtSec / Math.max(1, evs[i].delta)));
+        }
+      }
+    }
+    let cycleStr = "-";
+    if (cycleGapsSec.length > 0) {
+      const avgSec = Math.round(cycleGapsSec.reduce((a, b) => a + b, 0) / cycleGapsSec.length);
+      const cm = Math.floor(avgSec / 60);
+      const cs = avgSec % 60;
+      cycleStr = cm > 0 ? `~${cm}m ${cs}d / bale` : `~${cs}d / bale`;
+    }
+
+    sumEl.innerHTML = `
+      <div class="bale-timeline-stat">
+        <div class="bale-timeline-stat-label">Total Bale di Timeline</div>
+        <div class="bale-timeline-stat-val">+${totalBale} Bale</div>
+        <div class="muted" style="font-size:11px;">${totalTons} Ton (800 kg/bale)</div>
+      </div>
+      <div class="bale-timeline-stat">
+        <div class="bale-timeline-stat-label">Rentang Jam Keluar Bale</div>
+        <div class="bale-timeline-stat-val">${escapeHtml(activeRangeStr)}</div>
+        <div class="muted" style="font-size:11px;">${filteredEvents.length} kali update tercatat</div>
+      </div>
+      <div class="bale-timeline-stat">
+        <div class="bale-timeline-stat-label">Puncak Output</div>
+        <div class="bale-timeline-stat-val" style="color:#10b981;">${peakSlot ? `+${peakSlot.total} Bale` : "-"}</div>
+        <div class="muted" style="font-size:11px;">${peakSlot ? `pukul ${formatHm(peakSlot.ts)} (per ${unitLabel})` : "Belum ada output"}</div>
+      </div>
+      <div class="bale-timeline-stat">
+        <div class="bale-timeline-stat-label">Rata-rata Jeda Antar-Bale</div>
+        <div class="bale-timeline-stat-val" style="font-size:16px;">${escapeHtml(cycleStr)}</div>
+        <div class="muted" style="font-size:11px;">${lastEvTs ? `Terakhir: ${formatHm(lastEvTs)}` : "Menunggu data"}</div>
+      </div>
+    `;
+  }
+
+  // Collapsible table
+  const activeSlots = Array.from(totalBySlot.values()).toSorted((a, b) => a.ts - b.ts);
+  if (tblSummary) {
+    tblSummary.textContent = `📋 Lihat Tabel Rincian Jam Keluar Bale (${activeSlots.length} slot aktif • ${filteredEvents.length} kejadian)`;
+  }
+  if (tbody) {
+    if (activeSlots.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px;">Belum ada event penambahan bale pada rentang filter ini.</td></tr>`;
+    } else {
+      let cum = 0;
+      const withCum = activeSlots.map((s) => {
+        cum += s.total;
+        return { ...s, cum };
+      });
+      tbody.innerHTML = withCum
+        .toReversed()
+        .slice(0, 250)
+        .map((s) => {
+          const intervalLabel = unitMin === 1
+            ? (multiDay ? `${getLocalDateStr(new Date(s.ts))} ${formatHm(s.ts)}` : formatHm(s.ts))
+            : (multiDay ? `${getLocalDateStr(new Date(s.ts))} ${formatHm(s.ts)}–${formatHm(s.ts + stepMs)}` : `${formatHm(s.ts)}–${formatHm(s.ts + stepMs)}`);
+          const exactTimes = s.events
+            .toSorted((a, b) => a.ts - b.ts)
+            .slice(0, 10)
+            .map((e) => `L${e.line} ${formatHm(e.ts)}(+${e.delta})`)
+            .join(", ") + (s.events.length > 10 ? ` … (+${s.events.length - 10})` : "");
+          return `
+            <tr>
+              <td class="mono">${escapeHtml(intervalLabel)}</td>
+              <td class="mono">${s.l1 > 0 ? `<strong>+${s.l1}</strong>` : `<span class="muted">0</span>`}</td>
+              <td class="mono">${s.l2 > 0 ? `<strong>+${s.l2}</strong>` : `<span class="muted">0</span>`}</td>
+              <td class="mono">${s.l3 > 0 ? `<strong>+${s.l3}</strong>` : `<span class="muted">0</span>`}</td>
+              <td class="mono" style="font-size:11.5px;">${escapeHtml(exactTimes)}</td>
+              <td class="mono"><strong>+${s.total}</strong> <span class="muted">(${(s.total * 0.8).toFixed(1)} T)</span></td>
+              <td class="mono"><strong>${s.cum} Bale</strong></td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+  }
+
+  if (shouldAutoScroll && unitMin === 1) {
+    requestAnimationFrame(() => {
+      const sc = $("baleGanttScroll");
+      if (sc && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = sc.scrollWidth;
+    });
+  }
+}
+
+document.querySelectorAll("#baleTimelineUnitGroup .timeline-unit-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.baleTimelineUnit = Number(btn.dataset.unit) || 60;
+    state.baleGanttPinnedKey = null;
+    document.querySelectorAll("#baleTimelineUnitGroup .timeline-unit-btn").forEach((b) => {
+      b.classList.toggle("active", b === btn);
+    });
+    renderDashBaleTimeline(true);
+  });
+});
+
+$("baleTimelineScope")?.addEventListener("change", (e) => {
+  state.baleTimelineScope = e.target.value || "trim";
+  state.baleGanttPinnedKey = null;
+  renderDashBaleTimeline(true);
+});
+
+$("baleGanttDowntimeBtn")?.addEventListener("click", () => {
+  state.baleGanttShowDowntime = !state.baleGanttShowDowntime;
+  const btn = $("baleGanttDowntimeBtn");
+  if (btn) {
+    btn.classList.toggle("active", state.baleGanttShowDowntime);
+    btn.setAttribute("aria-pressed", state.baleGanttShowDowntime ? "true" : "false");
+    btn.textContent = state.baleGanttShowDowntime ? "🔴 Overlay Downtime: ON" : "⚪ Overlay Downtime: OFF";
+  }
+  renderDashBaleTimeline(false);
+});
+
+$("baleGanttBoard")?.addEventListener("mouseover", (e) => {
+  if (state.baleGanttPinnedKey) return;
+  const target = e.target.closest?.("[data-gantt-key]");
+  if (target) renderGanttInspector(target.dataset.ganttKey, false);
+});
+
+$("baleGanttBoard")?.addEventListener("focusin", (e) => {
+  if (state.baleGanttPinnedKey) return;
+  const target = e.target.closest?.("[data-gantt-key]");
+  if (target) renderGanttInspector(target.dataset.ganttKey, false);
+});
+
+$("baleGanttBoard")?.addEventListener("click", (e) => {
+  const target = e.target.closest?.("[data-gantt-key]");
+  if (!target) return;
+  const key = target.dataset.ganttKey;
+  state.baleGanttPinnedKey = state.baleGanttPinnedKey === key ? null : key;
+  document.querySelectorAll("#baleGanttBoard [data-gantt-key]").forEach((el) => {
+    el.classList.toggle("is-pinned", el.dataset.ganttKey === state.baleGanttPinnedKey);
+  });
+  renderGanttInspector(state.baleGanttPinnedKey, Boolean(state.baleGanttPinnedKey));
+});
+
+$("baleGanttInspector")?.addEventListener("click", (e) => {
+  if (e.target.closest?.("#unpinGanttInspectorBtn")) {
+    state.baleGanttPinnedKey = null;
+    document.querySelectorAll("#baleGanttBoard .is-pinned").forEach((el) => el.classList.remove("is-pinned"));
+    renderGanttInspector(null, false);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.baleGanttPinnedKey) {
+    state.baleGanttPinnedKey = null;
+    document.querySelectorAll("#baleGanttBoard .is-pinned").forEach((el) => el.classList.remove("is-pinned"));
+    renderGanttInspector(null, false);
+  }
+});
+
+$("refreshBaleTimelineBtn")?.addEventListener("click", () => loadBaleTimelineEvents(true));
+
+function normalizeClientBaleEvent(raw) {
+  if (!raw) return null;
+  const rawTs = raw.ts != null ? Number(raw.ts) : raw.event_ts ? new Date(raw.event_ts).getTime() : NaN;
+  const delta = Number(raw.delta ?? raw.delta_bale);
+  if (!Number.isFinite(rawTs) || !Number.isFinite(delta) || delta <= 0) return null;
+  const d = new Date(rawTs);
+  const hh = d.getHours();
+  return {
+    ts: rawTs,
+    tanggal: raw.tanggal || getLocalDateStr(d),
+    line: String(raw.line || "1"),
+    shift: raw.shift || (hh >= 8 && hh < 16 ? "Shift 1" : "Shift 2"),
+    delta,
+    totalAfter: raw.totalAfter != null ? Number(raw.totalAfter) : raw.total_after != null ? Number(raw.total_after) : null,
+    source: raw.source || (raw.manual ? "Manual" : "SCADA Auto"),
+  };
+}
+
+function mergeBaleTimelineEvents(...lists) {
+  const combined = [];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const ev = normalizeClientBaleEvent(item);
+      if (ev) combined.push(ev);
+    }
+  }
+  const sorted = combined.toSorted((a, b) => a.ts - b.ts);
+  const deduped = [];
+  for (const ev of sorted) {
+    let isDup = false;
+    for (let i = deduped.length - 1; i >= 0; i--) {
+      const prev = deduped[i];
+      if (ev.ts - prev.ts > 5000) break;
+      if (prev.line === ev.line && prev.delta === ev.delta) {
+        isDup = true;
+        break;
+      }
+    }
+    if (!isDup) deduped.push(ev);
+  }
+  return deduped;
+}
+
+async function fetchScadaEndpoint(pathAndQuery, timeoutMs = 8000) {
+  const bases = [];
+  const cfgBase = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  if (
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
+    window.location.port === "3001"
+  ) {
+    bases.push("");
+  }
+  if (cfgBase) bases.push(cfgBase);
+  if (bases.length === 0) return null;
+
+  let lastErr = null;
+  for (const base of bases) {
+    try {
+      const res = await fetch(`${base}${pathAndQuery}`, {
+        headers: { "ngrok-skip-browser-warning": "true" },
+        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined,
+      });
+      if (!res.ok) {
+        lastErr = new Error(`HTTP ${res.status}`);
+        continue;
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (lastErr) console.warn("SCADA timeline fetch:", lastErr.message);
+  return null;
+}
+
+async function loadBaleTimelineEvents(showFeedback = false) {
+  const btn = $("refreshBaleTimelineBtn");
+  if (showFeedback && btn) {
+    btn.disabled = true;
+    btn.textContent = "Memuat...";
+  }
+  try {
+    const [scadaJson, supaRows] = await Promise.all([
+      fetchScadaEndpoint("/api/scada/bale-events?limit=20000").catch(() => null),
+      isSupabaseMode()
+        ? supabaseFetchAll("bale_increment_events?select=*&order=event_ts.asc", 10000).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    const scadaEvents = scadaJson && scadaJson.ok && Array.isArray(scadaJson.events) ? scadaJson.events : [];
+    const merged = mergeBaleTimelineEvents(state.baleTimelineEvents, scadaEvents, supaRows);
+    state.baleTimelineEvents = merged;
+    if (showFeedback) showToast(`Timeline bale diperbarui (${merged.length} event)`);
+  } catch (err) {
+    console.warn("loadBaleTimelineEvents:", err.message);
+  } finally {
+    if (showFeedback && btn) {
+      btn.disabled = false;
+      btn.textContent = "↻ Refresh";
+    }
+    if (canViewDashboard()) renderDashBaleTimeline();
+  }
+}
+
+function floorToBucketMs(ts, unitMin) {
+  const d = new Date(ts);
+  if (unitMin >= 60) {
+    d.setMinutes(0, 0, 0);
+  } else {
+    d.setMinutes(Math.floor(d.getMinutes() / unitMin) * unitMin, 0, 0);
+  }
+  return d.getTime();
+}
+
+function formatHm(ts) {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatShortDateHm(ts) {
+  const d = new Date(ts);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${mm}/${dd} ${formatHm(ts)}`;
+}
+
 
 if (!renderStandaloneMediaViewer()) {
   init();

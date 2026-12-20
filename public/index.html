@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Plant Problem Logger</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="styles.css?v=20261215" />
+  <link rel="stylesheet" href="styles.css?v=20261220d" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
 </head>
 <body>
@@ -67,8 +67,11 @@
   <main class="container">
     <!-- TAB 1: LOG PROBLEM -->
     <section id="logsTab" class="tab-panel active">
-      <!-- KPI Cards -->
-      <div class="kpi-grid">
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>📊 Ringkasan KPI, Bale &amp; Waktu Produksi</span></summary>
+        <div class="section-body">
+          <!-- KPI Cards -->
+          <div class="kpi-grid">
         <div class="kpi-card">
           <span class="kpi-label">Total Log Tercatat</span>
           <strong class="kpi-value" id="kpiTotal">0</strong>
@@ -165,17 +168,27 @@
           </div>
         </div>
       </div>
-
-      <!-- Category Breakdown -->
-      <div class="card breakdown-card">
-        <div class="card-header">
-          <h3>Ringkasan per Kategori Kendala</h3>
         </div>
-        <div id="categoryBars" class="category-bars"></div>
-      </div>
+      </details>
 
-      <!-- Quick Input Form (hidden for Guest) -->
-      <div id="quickInputCard" class="card auth-only">
+      <details class="collapsible-section">
+        <summary class="section-toggle"><span>📈 Ringkasan per Kategori Kendala</span></summary>
+        <div class="section-body">
+          <!-- Category Breakdown -->
+          <div class="card breakdown-card">
+            <div class="card-header">
+              <h3>Ringkasan per Kategori Kendala</h3>
+            </div>
+            <div id="categoryBars" class="category-bars"></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="collapsible-section auth-only" open>
+        <summary class="section-toggle"><span>📝 Catat Problem Baru</span></summary>
+        <div class="section-body">
+          <!-- Quick Input Form (hidden for Guest) -->
+          <div id="quickInputCard" class="card auth-only">
         <div class="card-header">
           <h3>+ Catat Problem Baru</h3>
           <button type="button" id="resetFormBtn" class="btn btn-ghost btn-sm">Reset Form</button>
@@ -298,9 +311,14 @@
           </div>
         </form>
       </div>
+        </div>
+      </details>
 
-      <!-- Filter & Table -->
-      <div class="card">
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>📋 Daftar Log Problem</span></summary>
+        <div class="section-body">
+          <!-- Filter & Table -->
+          <div class="card">
         <div class="card-header">
           <h3>Daftar Log Problem</h3>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -359,11 +377,16 @@
           <button type="button" id="logsNextPageBtn" class="btn btn-ghost btn-sm">Berikutnya →</button>
         </div>
       </div>
+        </div>
+      </details>
     </section>
 
     <!-- TAB: DASHBOARD REPORT (admin & guest) -->
     <section id="dashboardTab" class="tab-panel dash-access hidden">
-      <div class="card">
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>🔍 Filter &amp; KPI Periode</span></summary>
+        <div class="section-body">
+          <div class="card">
         <div class="card-header">
           <div>
             <h3>Dashboard Report Kendala Mesin</h3>
@@ -463,6 +486,8 @@
           <span class="muted" style="font-size:11px;" id="dashKpiBaleRate">0 Bale/jam • 0.0 Ton/jam</span>
         </div>
       </div>
+        </div>
+      </details>
 
       <!-- Visualisasi Chart Dashboard (Toggleable) -->
       <div id="dashChartsSection" class="card hidden">
@@ -501,8 +526,80 @@
         </div>
       </div>
 
+      <!-- Timeline Update Bale RDF per Satuan Waktu (Swimlane Gantt + Downtime Overlay) -->
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>⏱️ Timeline Keluar Bale RDF (Gantt per Line)</span></summary>
+        <div class="section-body">
+          <div id="dashBaleTimelineCard" class="card">
+        <div class="card-header">
+          <div>
+            <h3>⏱️ Timeline Keluar Bale RDF (Gantt per Line) <span class="info-tip" data-tip="Visualisasi Gantt per Line yang menampilkan pukul berapa saja bale keluar (pin per menit atau blok 30 menit / 1 jam) beserta overlay downtime mesin">i</span></h3>
+            <span class="muted" id="baleTimelineMeta">Memuat riwayat update bale...</span>
+          </div>
+          <div class="timeline-controls">
+            <div id="baleTimelineUnitGroup" class="timeline-unit-group" role="group" aria-label="Satuan waktu timeline bale">
+              <button type="button" class="timeline-unit-btn" data-unit="1">Per 1 Menit</button>
+              <button type="button" class="timeline-unit-btn" data-unit="30">Per 30 Menit</button>
+              <button type="button" class="timeline-unit-btn active" data-unit="60">Per Jam</button>
+            </div>
+            <select id="baleTimelineScope" class="bale-line-select" aria-label="Rentang jam sumbu horizontal">
+              <option value="trim" selected>✂️ Potong Jam Aktif</option>
+              <option value="24h">🕒 24 Jam Penuh (00:00–23:59)</option>
+              <option value="3h">🔎 Zoom 3 Jam Terakhir</option>
+            </select>
+            <button type="button" id="baleGanttDowntimeBtn" class="btn btn-ghost btn-sm gantt-dt-toggle active" aria-pressed="true" title="Tampilkan/sembunyikan blok problem downtime di jalur Line">🔴 Overlay Downtime: ON</button>
+            <button type="button" id="refreshBaleTimelineBtn" class="btn btn-secondary btn-sm">↻ Refresh</button>
+          </div>
+        </div>
+        <div id="baleTimelineNotice" class="pfd-flow-banner pfd-parallel-ok hidden" style="margin-bottom:12px;"></div>
+        <div id="baleTimelineSummary" class="bale-timeline-summary"></div>
+        <div class="bale-gantt-legend">
+          <div class="bale-gantt-legend-items">
+            <span><i class="gantt-swatch" style="background:#2563eb;"></i>Line 1</span>
+            <span><i class="gantt-swatch" style="background:#d97706;"></i>Line 2</span>
+            <span><i class="gantt-swatch" style="background:#059669;"></i>Line 3</span>
+            <span><i class="gantt-swatch gantt-swatch-dt"></i>Downtime Hambat Produksi</span>
+            <span><i class="gantt-swatch" style="background:rgba(245,158,11,0.75);height:5px;"></i>Kendala Lokal</span>
+            <span><i class="gantt-swatch" style="background:rgba(16,185,129,0.22);border:1px dashed #10b981;"></i>Sesi Produksi</span>
+          </div>
+          <span class="muted" style="font-size:11px;">Klik / arahkan kursor ke blok untuk melihat jam keluar persis</span>
+        </div>
+        <div id="baleGanttScroll" class="bale-gantt-scroll" tabindex="0" role="region" aria-label="Gantt timeline keluar bale per line">
+          <div id="baleGanttBoard" class="bale-gantt-board"></div>
+        </div>
+        <div id="baleGanttInspector" class="bale-gantt-inspector">
+          <span class="muted">💡 Arahkan kursor atau klik blok/pin pada grafik Gantt di atas untuk melihat rincian jam keluar tiap bale atau detail kendala mesin.</span>
+        </div>
+        <details class="bale-timeline-details">
+          <summary id="baleTimelineTableSummary">📋 Lihat Tabel Rincian Jam Keluar Bale</summary>
+          <div class="table-wrap bale-timeline-table-wrap" tabindex="0" role="region" aria-label="Tabel rincian timeline update bale">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Waktu / Interval</th>
+                  <th>Line 1</th>
+                  <th>Line 2</th>
+                  <th>Line 3</th>
+                  <th>Jam Keluar Persis</th>
+                  <th>Total (+Ton)</th>
+                  <th>Kumulatif</th>
+                </tr>
+              </thead>
+              <tbody id="dashBaleTimelineBody">
+                <tr><td colspan="7" class="muted" style="text-align:center;padding:18px;">Memuat data timeline bale...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+        </div>
+      </details>
+
       <!-- Mass Balance & Input Timbangan (Branch develop-data-timbangan) -->
-      <div id="dashTimbanganCard" class="card admin-only hidden">
+      <details id="dashTimbanganSection" class="collapsible-section permit-timbangan hidden" open>
+        <summary class="section-toggle"><span>⚖️ Mass Balance &amp; Input Timbangan</span></summary>
+        <div class="section-body">
+          <div id="dashTimbanganCard" class="card">
         <div class="card-header">
           <div>
             <h3>⚖️ Mass Balance &amp; Input Timbangan <span class="info-tip" data-tip="Perbandingan Input Sampah dari Timbangan terhadap Output Bale SCADA (asumsi residu 30-35%, 1 bale = 800 kg) serta estimasi perubahan stok bunker">i</span></h3>
@@ -534,8 +631,13 @@
           </table>
         </div>
       </div>
+        </div>
+      </details>
 
-      <div class="card">
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>📋 Detail Report Problem &amp; Rekap Produksi</span></summary>
+        <div class="section-body">
+          <div class="card">
         <div class="card-header">
           <h3>Detail Report Problem &amp; Durasi</h3>
           <span class="muted" id="dashReportCount">0 data</span>
@@ -638,6 +740,8 @@
           </table>
         </div>
       </div>
+        </div>
+      </details>
     </section>
 
     <!-- TAB 3: MANAJEMEN USER (admin only) -->
@@ -666,6 +770,17 @@
               <option value="admin">Admin</option>
             </select>
           </div>
+          <div class="field field-span-3">
+            <label>Permit / Izin Fitur Tambahan (untuk Teknisi)</label>
+            <div id="newUserPermGroup" class="permit-grid">
+              <label class="permit-check"><input type="checkbox" value="view_scada" /> Lihat SCADA</label>
+              <label class="permit-check"><input type="checkbox" value="manage_timbangan" /> Lihat Mass Balance &amp; Timbangan</label>
+              <label class="permit-check"><input type="checkbox" value="manage_equip" /> Kelola Master Equipment</label>
+              <label class="permit-check"><input type="checkbox" value="edit_all_logs" /> Edit Semua Log Problem</label>
+              <label class="permit-check"><input type="checkbox" value="delete_logs" /> Hapus Log Problem</label>
+              <label class="permit-check"><input type="checkbox" value="export_data" /> Export CSV</label>
+            </div>
+          </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary">Tambah User</button>
           </div>
@@ -684,6 +799,7 @@
                 <th>Username</th>
                 <th>Nama Lengkap</th>
                 <th>Role</th>
+                <th>Permit</th>
                 <th>Status</th>
                 <th>Aksi</th>
               </tr>
@@ -768,6 +884,7 @@
               <option value="equipments">Master Equipment</option>
               <option value="users">Users</option>
               <option value="baleHistory">Produksi Bale RDF</option>
+              <option value="baleTimelineEvents">Timeline Event Bale</option>
               <option value="prodSessions">Sesi Waktu Produksi</option>
             </select>
           </div>
@@ -839,6 +956,17 @@
             <input type="checkbox" id="editUserActive" />
             Aktif (user bisa login)
           </label>
+        </div>
+        <div class="field">
+          <label>Permit / Izin Fitur Tambahan</label>
+          <div id="editUserPermGroup" class="permit-grid">
+            <label class="permit-check"><input type="checkbox" value="view_scada" /> Lihat SCADA</label>
+            <label class="permit-check"><input type="checkbox" value="manage_timbangan" /> Lihat Mass Balance &amp; Timbangan</label>
+            <label class="permit-check"><input type="checkbox" value="manage_equip" /> Kelola Master Equipment</label>
+            <label class="permit-check"><input type="checkbox" value="edit_all_logs" /> Edit Semua Log Problem</label>
+            <label class="permit-check"><input type="checkbox" value="delete_logs" /> Hapus Log Problem</label>
+            <label class="permit-check"><input type="checkbox" value="export_data" /> Export CSV</label>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" id="cancelUserModalBtn" class="btn btn-ghost">Batal</button>
@@ -1155,9 +1283,10 @@
       </div>
       <div class="modal-body">
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="fillProdSimPreset('start')">Preset: Start Pagi</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="fillProdSimPreset('break')">Preset: Istirahat 20 mnt</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="fillProdSimPreset('stop')">Preset: Stop 35 mnt</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillProdSimPreset('plant_off')">Preset: Plant Mati (Damper ON)</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillProdSimPreset('start')">Preset: Start (+1 Bale)</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillProdSimPreset('problem_hold')">Preset: Ditahan Problem OPEN</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="fillProdSimPreset('stop')">Preset: Auto-Stop Malam</button>
         </div>
         <div class="form-grid" style="grid-template-columns:1fr 1fr;">
           <div class="field">
@@ -1180,7 +1309,7 @@
             <input type="number" id="simTt2" value="125" />
           </div>
           <div class="field">
-            <label for="simFuel">Status Conveyor Fuel</label>
+            <label for="simFuel">Status Damper (RD1/RD2)</label>
             <select id="simFuel">
               <option value="true">ON</option>
               <option value="false">OFF</option>
@@ -1191,6 +1320,13 @@
             <select id="simBale">
               <option value="false">Tidak</option>
               <option value="true">Ya (+1 Bale)</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column:1 / -1;">
+            <label for="simOpenProblem">Log Problem OPEN (Hambat Produksi)?</label>
+            <select id="simOpenProblem">
+              <option value="false">Tidak Ada</option>
+              <option value="true">Ada (Hambat Produksi)</option>
             </select>
           </div>
         </div>
@@ -1251,9 +1387,9 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=20261215"></script>
+  <script src="config.js?v=20261220d"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="app.js?v=20261215"></script>
+  <script src="app.js?v=20261220d"></script>
 </body>
 </html>
