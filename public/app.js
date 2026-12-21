@@ -762,6 +762,31 @@ async function api(url, options = {}) {
   throw new Error(`Endpoint tidak dikenal: ${method} ${url}`);
 }
 
+async function refreshCurrentUserPermissions(userId) {
+  if (!userId || !isSupabaseMode() || !state.currentUser) return;
+  try {
+    const rows = await supabaseRest(`app_users?id=eq.${userId}&select=role,full_name,is_active,permissions`);
+    if (rows && rows[0]) {
+      const latest = rows[0];
+      if (latest.is_active === false) {
+        clearSession();
+        applyRoleUI();
+        $("loginModal")?.classList.remove("hidden");
+        return;
+      }
+      saveSession({
+        ...state.currentUser,
+        role: latest.role || state.currentUser.role,
+        full_name: latest.full_name ?? state.currentUser.full_name,
+        permissions: latest.permissions && typeof latest.permissions === "object" ? latest.permissions : {},
+      });
+      applyRoleUI();
+    }
+  } catch (err) {
+    console.warn("Gagal sync permissions:", err.message);
+  }
+}
+
 // --- Auth Init ---
 function initAuth() {
   const session = loadSession();
@@ -769,6 +794,7 @@ function initAuth() {
     state.currentUser = session;
     $("loginModal").classList.add("hidden");
     applyRoleUI();
+    refreshCurrentUserPermissions(session.id);
   } else {
     // loginModal is already visible by default (no .hidden class in HTML)
     $("loginUsername").focus();
