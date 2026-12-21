@@ -15,6 +15,7 @@ const state = {
   baleTimelineScope: "trim",
   baleGanttShowDowntime: true,
   baleGanttPinnedKey: null,
+  guestPermissions: null,
   prodSessions: [],
   timbanganHistory: [],
   bunkerCalibrations: [],
@@ -180,6 +181,72 @@ const USER_PERMITS = [
   { key: "export_data", label: "Export CSV" },
 ];
 
+const DEFAULT_GUEST_PERMS = {
+  view_dashboard: true,
+  view_dash_laporan: true,
+  view_kpi_cards: true,
+  view_bale_counter: true,
+  view_prod_time: true,
+  view_category_bars: true,
+  view_logs_table: true,
+  view_bale_timeline: true,
+  view_dash_report: true,
+  view_dash_charts: true,
+  view_wa_report: true,
+  view_export_csv: true,
+  view_add_kendala_btn: true,
+};
+
+function hasGuestPermit(key) {
+  if (!isGuest()) return true;
+  const gp = state.guestPermissions || DEFAULT_GUEST_PERMS;
+  return gp[key] !== false;
+}
+
+async function loadGuestPermissions() {
+  let perms = null;
+  try {
+    const raw = localStorage.getItem("plant_logger_guest_perms");
+    if (raw) perms = JSON.parse(raw);
+  } catch { }
+  if (isSupabaseMode()) {
+    try {
+      const rows = await supabaseRest("app_settings?key=eq.guest_permissions&select=value");
+      if (rows && rows[0] && rows[0].value && typeof rows[0].value === "object") {
+        perms = rows[0].value;
+        localStorage.setItem("plant_logger_guest_perms", JSON.stringify(perms));
+      }
+    } catch { }
+  }
+  state.guestPermissions = { ...DEFAULT_GUEST_PERMS, ...(perms || {}) };
+  setPermitsInGroup("guestPermGroup", state.guestPermissions);
+}
+
+async function saveGuestPermissions(perms) {
+  const clean = { ...DEFAULT_GUEST_PERMS };
+  Object.keys(clean).forEach((k) => {
+    clean[k] = Boolean(perms[k]);
+  });
+  state.guestPermissions = clean;
+  localStorage.setItem("plant_logger_guest_perms", JSON.stringify(clean));
+  if (isSupabaseMode()) {
+    try {
+      await supabaseRest("app_settings?on_conflict=key", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates" },
+        body: JSON.stringify({
+          key: "guest_permissions",
+          value: clean,
+          updated_at: new Date().toISOString(),
+          updated_by: state.currentUser?.username || "admin",
+        }),
+      });
+    } catch (err) {
+      console.warn("Simpan guest_permissions ke Supabase:", err.message);
+    }
+  }
+}
+
 function hasPermit(key) {
   if (!state.currentUser) return false;
   if (state.currentUser.role === "admin") return true;
@@ -283,7 +350,54 @@ function applyRoleUI() {
     $("scadaOutputBall").closest(".card").classList.toggle("hidden", !(isAdminUser || hasPermit("view_scada")));
   }
   if ($("exportCsvBtn")) {
-    $("exportCsvBtn").classList.toggle("hidden", isGuestUser && !hasPermit("export_data"));
+    $("exportCsvBtn").classList.toggle("hidden", isGuestUser && !hasGuestPermit("view_export_csv"));
+  }
+  if (isGuestUser) {
+    const canDash = hasGuestPermit("view_dashboard");
+    const dashTabBtn = document.querySelector('.tab-btn[data-tab="dashboardTab"]');
+    if (dashTabBtn) dashTabBtn.classList.toggle("hidden", !canDash);
+    if (!canDash && $("dashboardTab")?.classList.contains("active")) {
+      document.querySelector('.tab-btn[data-tab="logsTab"]')?.click();
+    }
+    const canDashLap = hasGuestPermit("view_dash_laporan");
+    const dashLapBtn = document.querySelector('.tab-btn[data-tab="dashReportTab"]');
+    if (dashLapBtn) dashLapBtn.classList.toggle("hidden", !canDashLap);
+    if (!canDashLap && $("dashReportTab")?.classList.contains("active")) {
+      document.querySelector('.tab-btn[data-tab="logsTab"]')?.click();
+    }
+    if ($("kpiTotal")?.closest(".kpi-grid")) {
+      $("kpiTotal").closest(".kpi-grid").classList.toggle("hidden", !hasGuestPermit("view_kpi_cards"));
+    }
+    if ($("baleTodayCount")?.closest(".card")) {
+      $("baleTodayCount").closest(".card").classList.toggle("hidden", !hasGuestPermit("view_bale_counter"));
+    }
+    if ($("prodTodayNet")?.closest(".card")) {
+      $("prodTodayNet").closest(".card").classList.toggle("hidden", !hasGuestPermit("view_prod_time"));
+    }
+    if ($("categoryBars")?.closest(".collapsible-section")) {
+      $("categoryBars").closest(".collapsible-section").classList.toggle("hidden", !hasGuestPermit("view_category_bars"));
+    }
+    if ($("logsTableBody")?.closest(".collapsible-section")) {
+      $("logsTableBody").closest(".collapsible-section").classList.toggle("hidden", !hasGuestPermit("view_logs_table"));
+    }
+    if ($("dashBaleTimelineCard")?.closest(".collapsible-section")) {
+      $("dashBaleTimelineCard").closest(".collapsible-section").classList.toggle("hidden", !hasGuestPermit("view_bale_timeline"));
+    }
+    if ($("dashReportTableBody")?.closest(".collapsible-section")) {
+      $("dashReportTableBody").closest(".collapsible-section").classList.toggle("hidden", !hasGuestPermit("view_dash_report"));
+    }
+    if ($("dashToggleChartBtn")) {
+      $("dashToggleChartBtn").classList.toggle("hidden", !hasGuestPermit("view_dash_charts"));
+    }
+    if ($("dashCopyWaBtn")) {
+      $("dashCopyWaBtn").classList.toggle("hidden", !hasGuestPermit("view_wa_report"));
+    }
+    if ($("dashExportCsvBtn")) {
+      $("dashExportCsvBtn").classList.toggle("hidden", !hasGuestPermit("view_export_csv"));
+    }
+    if ($("guestAddProblemBtn")) {
+      $("guestAddProblemBtn").classList.toggle("hidden", !hasGuestPermit("view_add_kendala_btn"));
+    }
   }
 
   // Update topbar
@@ -329,6 +443,43 @@ $("loginForm").addEventListener("submit", async (e) => {
   }
 });
 
+function getShortDeviceInfo() {
+  const ua = navigator.userAgent || "";
+  if (/android/i.test(ua)) return "Android";
+  if (/iphone|ipad|ipod/i.test(ua)) return "iPhone / iOS";
+  if (/windows/i.test(ua)) return "Windows PC";
+  if (/macintosh|mac os/i.test(ua)) return "Mac";
+  if (/linux/i.test(ua)) return "Linux";
+  return "Browser";
+}
+
+function getGuestDeviceId() {
+  let uid = localStorage.getItem("plant_logger_guest_uid");
+  if (!uid) {
+    uid = "gst-" + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem("plant_logger_guest_uid", uid);
+  }
+  return uid;
+}
+
+async function logGuestAccess() {
+  if (!isSupabaseMode()) return;
+  try {
+    await supabaseRest("guest_access_logs", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        accessed_at: new Date().toISOString(),
+        session_id: getGuestDeviceId(),
+        device_info: getShortDeviceInfo(),
+        user_agent: (navigator.userAgent || "").slice(0, 240),
+      }),
+    });
+  } catch (err) {
+    console.warn("Guest access log:", err.message);
+  }
+}
+
 $("guestLoginBtn").addEventListener("click", async () => {
   const guestUser = { id: null, username: "guest", full_name: "Guest", role: "guest" };
   saveSession(guestUser);
@@ -336,6 +487,7 @@ $("guestLoginBtn").addEventListener("click", async () => {
   $("loginError").classList.add("hidden");
   applyRoleUI();
   showToast("Masuk sebagai Guest (hanya lihat log)");
+  logGuestAccess();
   await loadAppData();
 });
 
@@ -1701,7 +1853,7 @@ function renderLogsTable() {
           </td>
           <td>
             <div class="actions-cell">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="openWaReportModal(${l.id})">Report WA</button>
+              ${(!isGuest() || hasGuestPermit("view_wa_report")) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openWaReportModal(${l.id})">Report WA</button>` : ""}
               ${renderLogActionButtons(l, isResolved)}
             </div>
           </td>
@@ -3402,31 +3554,28 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
 
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
+  const totalTons = (totalBale * 0.8).toFixed(1);
+  const baleByLine = ["1", "2", "3"]
+    .map((ln) => {
+      const sum = baleRows
+        .filter((b) => String(b.line || "1") === ln)
+        .reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
+      return `L${ln}: ${sum}`;
+    })
+    .join(" • ");
   const prodRows = getFilteredProdSessions();
   const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
   const prodNetMin = Math.max(0, prodGrossMin - totalMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
 
-  const activeFilters = [];
-  const waLine = $("dashFilterLine")?.value || "all";
-  const waShift = $("dashFilterShift")?.value || "all";
-  const waProg = $("dashFilterProgress")?.value || "all";
-  const waMinDur = Number($("dashFilterMinDuration")?.value || 0);
-  const waImpact = $("dashFilterImpact")?.value || "all";
-  if (waLine !== "all") activeFilters.push(`Line ${waLine}`);
-  if (waShift !== "all") activeFilters.push(waShift);
-  if (waProg !== "all") activeFilters.push(`Status: ${waProg === "open" ? "Open" : "Resolved"}`);
-  if (waMinDur > 0) activeFilters.push(`Durasi >= ${waMinDur} mnt`);
-  if (waImpact !== "all") activeFilters.push(waImpact === "prod" ? "Hambat Produksi" : "Lokal Alat");
-
   const text = [
     `*REPORT KENDALA MESIN PLANT*`,
     periodText,
-    activeFilters.length > 0 ? `Filter: ${activeFilters.join(" | ")}` : null,
+    `Filter: ${filterTags.join(" | ")}`,
     `Total Problem: *${rows.length}* (Open: ${openCount})`,
     `Total Downtime: *${formatDuration(totalMin)}*`,
     `Total Waktu Keseluruhan (Akumulasi): *${formatDuration(rawTotalMin)}*`,
-    `Total Produksi Bale RDF: *${totalBale} Bale*`,
+    `Total Produksi Bale RDF: *${totalBale} Bale* (~${totalTons} Ton | ${baleByLine})`,
     `Waktu Produksi Efektif: *${formatDuration(prodNetMin)}* (Bruto: ${formatDuration(prodGrossMin)}${availPct !== null ? `, Avail: ${availPct}%` : ""})`,
     `--------------------------------`,
     rows.length > 0 ? itemLines.join("\n") : "_Tidak ada kendala tercatat._",
@@ -3435,6 +3584,9 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   if ($("waReportText") && $("waReportModal")) {
     $("waReportText").value = text;
     if ($("waLogIdLabel")) $("waLogIdLabel").textContent = "Dashboard";
+    if ($("openWaLinkBtn")) $("openWaLinkBtn").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    if ($("waMediaSection")) $("waMediaSection").classList.add("hidden");
+    if ($("waMediaList")) $("waMediaList").innerHTML = "";
     $("waReportModal").classList.remove("hidden");
   } else {
     try {
@@ -3571,6 +3723,21 @@ window.openEditUserModal = function (id) {
 function closeUserModal() { $("editUserModal").classList.add("hidden"); }
 $("closeUserModalBtn") && $("closeUserModalBtn").addEventListener("click", closeUserModal);
 $("cancelUserModalBtn") && $("cancelUserModalBtn").addEventListener("click", closeUserModal);
+
+$("guestPermSelectAllBtn")?.addEventListener("click", () => {
+  setPermitsInGroup("guestPermGroup", DEFAULT_GUEST_PERMS);
+});
+
+$("guestPermClearAllBtn")?.addEventListener("click", () => {
+  setPermitsInGroup("guestPermGroup", {});
+});
+
+$("saveGuestPermsBtn")?.addEventListener("click", async () => {
+  if (!isAdmin()) { showToast("Akses ditolak."); return; }
+  const perms = readPermitsFromGroup("guestPermGroup");
+  await saveGuestPermissions(perms);
+  showToast("Pengaturan akses Mode Guest berhasil disimpan!");
+});
 
 $("editUserForm") && $("editUserForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -4856,7 +5023,8 @@ setInterval(async () => {
     const data = await api("/api/bootstrap");
     state.logs = data.logs || state.logs;
     state.equipments = data.equipments || state.equipments;
-    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory(), loadBaleTimelineEvents(false)]);
+    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory(), loadBaleTimelineEvents(false), loadGuestPermissions()]);
+    applyRoleUI();
     renderKPIs();
     renderCategoryBars();
     renderLogsTable();
@@ -4890,7 +5058,8 @@ async function loadAppData() {
     populateSelectOptions();
     resetLogFormDefaults();
     if (canViewDashboard()) applyDashPreset("today");
-    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory(), loadBaleTimelineEvents(false)]);
+    await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory(), loadBaleTimelineEvents(false), loadGuestPermissions()]);
+    applyRoleUI();
     if (isAdmin()) loadTimbanganData(false);
     renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
@@ -5871,6 +6040,60 @@ function formatShortDateHm(ts) {
   return `${mm}/${dd} ${formatHm(ts)}`;
 }
 
+
+async function openGuestAccessLogModal() {
+  const modal = $("guestAccessLogModal");
+  const tbody = $("guestAccessLogBody");
+  if (!modal || !tbody) return;
+  modal.classList.remove("hidden");
+  tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;padding:18px;">Memuat log akses...</td></tr>`;
+  if (!isSupabaseMode()) {
+    tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;padding:18px;">Hanya tersedia pada mode Supabase.</td></tr>`;
+    return;
+  }
+  try {
+    const rows = (await supabaseRest("guest_access_logs?select=*&order=accessed_at.desc&limit=50")) || [];
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;padding:18px;">Belum ada log akses Guest tercatat.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((r) => {
+        const t = r.accessed_at
+          ? new Date(r.accessed_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "medium" })
+          : "-";
+        return `
+          <tr>
+            <td class="mono">${escapeHtml(t)}</td>
+            <td><strong>${escapeHtml(r.device_info || "-")}</strong></td>
+            <td class="mono">${escapeHtml(r.session_id || "-")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="3" class="muted" style="text-align:center;padding:18px;">Gagal memuat: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+let guestPillClickCount = 0;
+let guestPillClickTimer = null;
+$("userBadge")?.addEventListener("click", () => {
+  if (!isAdmin()) return;
+  guestPillClickCount += 1;
+  clearTimeout(guestPillClickTimer);
+  guestPillClickTimer = setTimeout(() => {
+    guestPillClickCount = 0;
+  }, 2000);
+  if (guestPillClickCount >= 5) {
+    guestPillClickCount = 0;
+    openGuestAccessLogModal();
+  }
+});
+
+$("closeGuestAccessModalBtn")?.addEventListener("click", () => $("guestAccessLogModal")?.classList.add("hidden"));
+$("okGuestAccessModalBtn")?.addEventListener("click", () => $("guestAccessLogModal")?.classList.add("hidden"));
+$("refreshGuestAccessBtn")?.addEventListener("click", openGuestAccessLogModal);
 
 if (!renderStandaloneMediaViewer()) {
   init();

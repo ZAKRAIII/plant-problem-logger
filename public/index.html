@@ -1505,6 +1505,35 @@
     <section id="userTab" class="tab-panel admin-only hidden">
       <div class="card">
         <div class="card-header">
+          <div>
+            <h3>⚙️ Pengaturan Akses Mode Guest</h3>
+            <span class="muted">Kontrol fitur apa saja yang boleh dilihat / diakses oleh pengguna Guest</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="guestPermSelectAllBtn" class="btn btn-ghost btn-sm">Centang Semua</button>
+            <button type="button" id="guestPermClearAllBtn" class="btn btn-ghost btn-sm">Matikan Semua</button>
+            <button type="button" id="saveGuestPermsBtn" class="btn btn-primary btn-sm">Simpan Pengaturan Guest</button>
+          </div>
+        </div>
+        <div id="guestPermGroup" class="permit-grid">
+          <label class="permit-check"><input type="checkbox" value="view_dashboard" checked /> Tab Dashboard</label>
+          <label class="permit-check"><input type="checkbox" value="view_dash_laporan" checked /> Tab Dashboard Laporan</label>
+          <label class="permit-check"><input type="checkbox" value="view_kpi_cards" checked /> Kartu KPI Utama</label>
+          <label class="permit-check"><input type="checkbox" value="view_bale_counter" checked /> Kartu Produksi Bale RDF</label>
+          <label class="permit-check"><input type="checkbox" value="view_prod_time" checked /> Kartu Waktu Produksi</label>
+          <label class="permit-check"><input type="checkbox" value="view_category_bars" checked /> Ringkasan per Kategori</label>
+          <label class="permit-check"><input type="checkbox" value="view_logs_table" checked /> Daftar Log Problem</label>
+          <label class="permit-check"><input type="checkbox" value="view_bale_timeline" checked /> Timeline Keluar Bale (Gantt)</label>
+          <label class="permit-check"><input type="checkbox" value="view_dash_report" checked /> Detail Report &amp; Rekap (Dashboard)</label>
+          <label class="permit-check"><input type="checkbox" value="view_dash_charts" checked /> Tombol Tampilkan Chart</label>
+          <label class="permit-check"><input type="checkbox" value="view_wa_report" checked /> Report WA &amp; Copy Report WA</label>
+          <label class="permit-check"><input type="checkbox" value="view_export_csv" checked /> Tombol Export CSV</label>
+          <label class="permit-check"><input type="checkbox" value="view_add_kendala_btn" checked /> Tombol + Tambah Kendala</label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
           <h3>+ Tambah User Baru</h3>
         </div>
         <form id="addUserForm" class="form-grid">
@@ -2154,6 +2183,36 @@
           <button type="submit" class="btn btn-primary">Simpan Kalibrasi</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Guest Access Log Modal (5x click user-pill when Guest) -->
+  <div id="guestAccessLogModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>👁️ Log Akses Mode Guest (50 Terakhir)</h2>
+        <button type="button" id="closeGuestAccessModalBtn" class="btn-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="table-wrap" style="max-height:360px;overflow:auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Waktu Akses</th>
+                <th>Perangkat</th>
+                <th>Device / Session ID</th>
+              </tr>
+            </thead>
+            <tbody id="guestAccessLogBody">
+              <tr><td colspan="3" class="muted" style="text-align:center;padding:18px;">Memuat log akses...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="refreshGuestAccessBtn" class="btn btn-secondary btn-sm">↻ Refresh</button>
+        <button type="button" id="okGuestAccessModalBtn" class="btn btn-primary btn-sm">Tutup</button>
+      </div>
     </div>
   </div>
 
