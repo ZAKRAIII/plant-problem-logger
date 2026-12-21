@@ -5,6 +5,9 @@ data/scada-auto-bale.json
 data/scada-bale-events.json
 data/scada-prod-state.json
 data/scada-prod-log.json
+data/scada-daily-peaks.json
+data/daily-reports.json
+data/lab-sheets-cache.json
 
 # OS / Editor
 .DS_Store

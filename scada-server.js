@@ -28,6 +28,11 @@ const AUTO_BALE_CFG_PATH = path.join(DATA_DIR, "scada-auto-bale.json");
 const BALE_EVENTS_PATH = path.join(DATA_DIR, "scada-bale-events.json");
 const PROD_STATE_PATH = path.join(DATA_DIR, "scada-prod-state.json");
 const PROD_LOG_PATH = path.join(DATA_DIR, "scada-prod-log.json");
+const DAILY_PEAKS_PATH = path.join(DATA_DIR, "scada-daily-peaks.json");
+const DAILY_REPORTS_PATH = path.join(DATA_DIR, "daily-reports.json");
+const LAB_GSHEET_ID = process.env.LAB_GSHEET_ID || "1ktt2b81LKxypeThzc-Jt8iVg4Y0n-Tyv69r5MjN7WWo";
+const LAB_CACHE_PATH = path.join(DATA_DIR, "lab-sheets-cache.json");
+const LAB_TTL_MS = 5 * 60 * 1000;
 
 // Fallback baca SUPABASE_URL & SUPABASE_ANON_KEY dari public/config.js bila tidak ada di .env
 function resolveSupabaseConfig() {
@@ -818,7 +823,125 @@ const MIME_TYPES = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
+
+let dailyPeaksSupabaseWarned = false;
+function loadDailyPeaks() {
+  try {
+    if (fs.existsSync(DAILY_PEAKS_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(DAILY_PEAKS_PATH, "utf8"));
+      return parsed && typeof parsed === "object" ? parsed : {};
+    }
+  } catch { }
+  return {};
+}
+let dailyPeaks = loadDailyPeaks();
+
+function saveDailyPeaks(peaks) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DAILY_PEAKS_PATH, JSON.stringify(peaks, null, 2), "utf8");
+  } catch { }
+}
+
+async function updateDailyPeakTelemetry(prodDate, telsByLine) {
+  if (!prodDate || !telsByLine) return;
+  if (!dailyPeaks[prodDate]) dailyPeaks[prodDate] = {};
+  const changedRows = [];
+  for (const ln of ["1", "2", "3"]) {
+    const tel = telsByLine[ln] || {};
+    const prev = dailyPeaks[prodDate][ln] || { maxTt1: 0, maxTt2: 0, maxTt3: 0, updatedAt: null };
+    const nextTt1 = Math.max(Number(prev.maxTt1) || 0, Number(tel.maxTt1) || 0);
+    const nextTt2 = Math.max(Number(prev.maxTt2) || 0, Number(tel.maxTt2) || 0);
+    const nextTt3 = Math.max(Number(prev.maxTt3) || 0, Number(tel.maxTt3) || 0);
+    if (nextTt1 > (Number(prev.maxTt1) || 0) || nextTt2 > (Number(prev.maxTt2) || 0) || nextTt3 > (Number(prev.maxTt3) || 0)) {
+      const nowIso = new Date().toISOString();
+      dailyPeaks[prodDate][ln] = { maxTt1: nextTt1, maxTt2: nextTt2, maxTt3: nextTt3, updatedAt: nowIso };
+      changedRows.push({
+        tanggal: prodDate,
+        line: ln,
+        max_tt1: nextTt1,
+        max_tt2: nextTt2,
+        max_tt3: nextTt3,
+        updated_at: nowIso,
+      });
+    }
+  }
+  if (changedRows.length > 0) {
+    // Retensi 45 hari terakhir
+    const keys = Object.keys(dailyPeaks).sort();
+    if (keys.length > 45) {
+      for (const oldKey of keys.slice(0, keys.length - 45)) delete dailyPeaks[oldKey];
+    }
+    saveDailyPeaks(dailyPeaks);
+    if (SUPABASE_CFG.url && SUPABASE_CFG.key) {
+      try {
+        await supabaseServerRest("scada_daily_telemetry?on_conflict=tanggal,line", {
+          method: "POST",
+          headers: { Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify(changedRows),
+        });
+      } catch (err) {
+        if (!dailyPeaksSupabaseWarned) {
+          dailyPeaksSupabaseWarned = true;
+          console.warn("[SCADA] Skip sync scada_daily_telemetry ke Supabase (tabel belum dibuat / error):", err.message);
+        }
+      }
+    }
+  }
+}
+
+function loadDailyReportsLocal() {
+  try {
+    if (fs.existsSync(DAILY_REPORTS_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(DAILY_REPORTS_PATH, "utf8"));
+      return parsed && typeof parsed === "object" ? parsed : {};
+    }
+  } catch { }
+  return {};
+}
+function saveDailyReportsLocal(map) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DAILY_REPORTS_PATH, JSON.stringify(map, null, 2), "utf8");
+  } catch { }
+}
+
+let cachedLabSheets = null;
+let cachedLabSheetsAt = 0;
+
+async function getLabSheetsData(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedLabSheets && now - cachedLabSheetsAt < LAB_TTL_MS) {
+    return cachedLabSheets;
+  }
+  const base = `https://docs.google.com/spreadsheets/d/${LAB_GSHEET_ID}/gviz/tq?tqx=out:csv`;
+  try {
+    const [rawRes, kompRes] = await Promise.all([
+      fetch(`${base}&sheet=${encodeURIComponent("Raw Data RDF")}`),
+      fetch(`${base}&sheet=${encodeURIComponent("Komposisi RDF")}`),
+    ]);
+    if (!rawRes.ok || !kompRes.ok) {
+      throw new Error(`Google Sheet HTTP ${rawRes.status}/${kompRes.status}`);
+    }
+    const [rawCsv, komposisiCsv] = await Promise.all([rawRes.text(), kompRes.text()]);
+    const payload = { rawCsv, komposisiCsv, updatedAt: new Date().toISOString() };
+    cachedLabSheets = payload;
+    cachedLabSheetsAt = now;
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(LAB_CACHE_PATH, JSON.stringify(payload), "utf8");
+    } catch { }
+    return payload;
+  } catch (err) {
+    if (cachedLabSheets) return cachedLabSheets;
+    if (fs.existsSync(LAB_CACHE_PATH)) {
+      return JSON.parse(fs.readFileSync(LAB_CACHE_PATH, "utf8"));
+    }
+    throw err;
+  }
+}
 
 async function scrapeOutputBall() {
   const email = process.env.RDF_EMAIL;
@@ -881,10 +1004,12 @@ async function scrapeOutputBall() {
         const bodyText = document.body?.innerText || "";
         const tt1Matches = [...bodyText.matchAll(/\bTT1\s+(\d+(?:[.,]\d+)?)\s*°C/gi)].map((m) => Number(m[1].replace(/,/g, "")));
         const tt2Matches = [...bodyText.matchAll(/\bTT2\s+(\d+(?:[.,]\d+)?)\s*°C/gi)].map((m) => Number(m[1].replace(/,/g, "")));
+        const tt3Matches = [...bodyText.matchAll(/\bTT3\s+(\d+(?:[.,]\d+)?)\s*°C/gi)].map((m) => Number(m[1].replace(/,/g, "")));
         const maxTt1 = tt1Matches.length > 0 ? Math.max(...tt1Matches) : 0;
         const maxTt2 = tt2Matches.length > 0 ? Math.max(...tt2Matches) : 0;
+        const maxTt3 = tt3Matches.length > 0 ? Math.max(...tt3Matches) : 0;
         const damperOn = /RD[12]\s+Damper\s+ON/i.test(bodyText);
-        return { outputBall, maxTt1, maxTt2, damperOn };
+        return { outputBall, maxTt1, maxTt2, maxTt3, damperOn };
       });
     };
 
@@ -915,13 +1040,13 @@ async function scrapeOutputBall() {
     const tab2 = page.locator('button:has-text("Line 2"), [role="tab"]:has-text("Line 2")').first();
     const tel2 = (await tab2.isVisible().catch(() => false))
       ? await readStableTabTelemetry(tab2, line1)
-      : { outputBall: null, maxTt1: 0, maxTt2: 0, damperOn: false };
+      : { outputBall: null, maxTt1: 0, maxTt2: 0, maxTt3: 0, damperOn: false };
     const line2 = tel2.outputBall;
 
     const tab3 = page.locator('button:has-text("Line 3"), [role="tab"]:has-text("Line 3")').first();
     const tel3 = (await tab3.isVisible().catch(() => false))
       ? await readStableTabTelemetry(tab3, line2 ?? line1)
-      : { outputBall: null, maxTt1: 0, maxTt2: 0, damperOn: false };
+      : { outputBall: null, maxTt1: 0, maxTt2: 0, maxTt3: 0, damperOn: false };
     const line3 = tel3.outputBall;
 
     const validNums = [line1, line2, line3].filter((v) => v !== null && !Number.isNaN(v));
@@ -950,6 +1075,7 @@ async function scrapeOutputBall() {
     const confirmedLineSet = new Set(confirmedEvents.map((e) => String(e.line)));
     const openBlockingLines = await getOpenBlockingLines();
     const tels = { "1": tel1, "2": tel2, "3": tel3 };
+    await updateDailyPeakTelemetry(getProductionDateStr(new Date(nowTs)), tels);
     for (const ln of ["1", "2", "3"]) {
       const baleIncreased = confirmedLineSet.has(ln);
       const prevSt = prodDetectState[ln];
@@ -1013,6 +1139,7 @@ async function scrapeOutputBall() {
       liveCapacity: computeLiveCapacity(),
       prodDetect: prodDetectState,
       prodLogs: prodLogs.slice(0, 30),
+      dailyPeaks: dailyPeaks[getProductionDateStr()] || {},
       yesterdayWeb: cachedYesterday,
       recentBaleEvents: getRecentBaleEventsByLine(5),
     };
@@ -1313,6 +1440,52 @@ const server = http.createServer(async (req, res) => {
     const limit = Math.min(50000, Math.max(1, Number(reqUrl.searchParams.get("limit")) || 20000));
     sendJson(res, 200, { ok: true, events: queryBaleEvents({ from, to, line, limit }) });
     return;
+  }
+
+  if (reqUrl.pathname === "/api/scada/daily-peaks" && req.method === "GET") {
+    const date = reqUrl.searchParams.get("date") || "";
+    sendJson(res, 200, { ok: true, date, peaks: date ? (dailyPeaks[date] || {}) : dailyPeaks });
+    return;
+  }
+
+  if (reqUrl.pathname === "/api/lab-sheets" && req.method === "GET") {
+    try {
+      const force = reqUrl.searchParams.get("refresh") === "1";
+      const data = await getLabSheetsData(force);
+      sendJson(res, 200, { ok: true, data });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err.message });
+    }
+    return;
+  }
+
+  if (reqUrl.pathname === "/api/daily-reports") {
+    const all = loadDailyReportsLocal();
+    if (req.method === "GET") {
+      const date = reqUrl.searchParams.get("date") || "";
+      if (date) {
+        sendJson(res, 200, { ok: true, report: all[date] || null });
+      } else {
+        const list = Object.values(all).sort((a, b) => String(b.tanggal || "").localeCompare(String(a.tanggal || "")));
+        sendJson(res, 200, { ok: true, reports: list });
+      }
+      return;
+    }
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (!body || !body.tanggal) {
+          sendJson(res, 400, { ok: false, error: "Field tanggal wajib diisi" });
+          return;
+        }
+        all[body.tanggal] = { ...body, updated_at: new Date().toISOString() };
+        saveDailyReportsLocal(all);
+        sendJson(res, 200, { ok: true, report: all[body.tanggal] });
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
   }
 
   if (reqUrl.pathname === "/api/scada/auto-bale") {

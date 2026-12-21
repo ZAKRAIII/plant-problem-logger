@@ -1929,3 +1929,121 @@ body {
   width: auto;
   margin: 0;
 }
+
+/* ============================================================
+   TAB LAPORAN HARIAN (Auto-Generate Report)
+   ============================================================ */
+.rpt-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.rpt-export-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #e2e8f0);
+}
+
+.rpt-config-panel {
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--bg-muted, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+}
+
+.rpt-matrix-table th,
+.rpt-matrix-table td {
+  vertical-align: middle;
+}
+
+.rpt-matrix-table input,
+.rpt-matrix-table select,
+.rpt-matrix-table textarea {
+  width: 100%;
+  min-width: 130px;
+  padding: 5px 8px;
+  font-size: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.rpt-is-override {
+  border-color: #d97706 !important;
+  background: #fffbeb !important;
+}
+
+.rpt-ovr-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #b45309;
+  background: #fef3c7;
+  border-radius: 4px;
+}
+
+/* ============================================================
+   PANEL LAB QC & KOMPOSISI BALE RDF
+   ============================================================ */
+.lab-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lab-kpi-card {
+  background: var(--bg-muted, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.lab-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 4px;
+}
+
+.lab-kpi-val {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.lab-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.lab-chart-box {
+  background: var(--bg-muted, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.lab-chart-box h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.rpt-lab-preview {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 12px;
+}

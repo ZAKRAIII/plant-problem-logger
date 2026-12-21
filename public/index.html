@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Plant Problem Logger</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="styles.css?v=20261220d" />
+  <link rel="stylesheet" href="styles.css?v=20261221b" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
 </head>
 <body>
@@ -47,6 +47,8 @@
       <nav class="tabs" role="tablist">
         <button class="tab-btn active" data-tab="logsTab">Log Problem</button>
         <button class="tab-btn dash-access hidden" data-tab="dashboardTab">Dashboard</button>
+        <button class="tab-btn dash-access hidden" data-tab="dashReportTab">Dashboard Laporan</button>
+        <button class="tab-btn report-access hidden" data-tab="reportTab">📄 Laporan Harian</button>
         <button class="tab-btn admin-only hidden" data-tab="equipTab">Master Equipment</button>
         <button class="tab-btn admin-only hidden" data-tab="userTab">Manajemen User</button>
         <button class="tab-btn admin-only hidden" data-tab="devTab">Dev</button>
@@ -267,6 +269,19 @@
           <div class="field field-span-2">
             <label for="fKegiatanPerbaikan">Deskripsi Kegiatan Perbaikan (Opsional)</label>
             <input type="text" id="fKegiatanPerbaikan" placeholder="Uraian langkah perbaikan yang dilakukan..." />
+          </div>
+
+          <div class="field">
+            <label for="fEstimasiNormal">Perkiraan Kembali Normal / ETA (Opsional)</label>
+            <input type="text" id="fEstimasiNormal" placeholder="Contoh: Besok 08:00 / 23 Nov 2026" />
+          </div>
+
+          <div class="field">
+            <label for="fPerluEskalasi">Perlu Eskalasi Pimpinan?</label>
+            <select id="fPerluEskalasi">
+              <option value="false">Tidak</option>
+              <option value="true">Ya — Perlu Eskalasi</option>
+            </select>
           </div>
 
           <div class="field">
@@ -634,6 +649,90 @@
         </div>
       </details>
 
+      <!-- Kualitas LHU & Komposisi Bale RDF (Google Sheet Lab QC) -->
+      <details id="dashLabSection" class="collapsible-section" open>
+        <summary class="section-toggle"><span>🧪 Kualitas LHU &amp; Komposisi Bale RDF (Lab QC)</span></summary>
+        <div class="section-body">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>🧪 Kualitas LHU &amp; Komposisi Bale RDF</h3>
+                <span class="muted">Acuan: <strong>Tanggal Sampling</strong> (sebanding dengan data produksi &amp; timbangan)</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="toggleLabChartsBtn" class="btn btn-secondary btn-sm">📊 Toggle Grafik Lab</button>
+                <button type="button" id="refreshLabSheetsBtn" class="btn btn-primary btn-sm">↻ Sync Sheet Lab</button>
+                <a href="https://docs.google.com/spreadsheets/d/1ktt2b81LKxypeThzc-Jt8iVg4Y0n-Tyv69r5MjN7WWo/edit?gid=1531012649#gid=1531012649" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">🔗 Buka Google Sheet</a>
+              </div>
+            </div>
+            <div id="dashLabNotice" class="pfd-flow-banner hidden" style="margin-bottom:12px;"></div>
+            <div id="dashLabKpiStrip" class="lab-kpi-strip"></div>
+
+            <div id="dashLabChartsWrap" class="lab-charts-grid">
+              <div class="lab-chart-box">
+                <h4>Profil Kadar Air Hulu → Hilir (%)</h4>
+                <div style="position:relative;height:220px;"><canvas id="chartLabStages"></canvas></div>
+              </div>
+              <div class="lab-chart-box">
+                <h4>Komposisi Fisik Bale RDF (%)</h4>
+                <div style="position:relative;height:220px;"><canvas id="chartLabComposition"></canvas></div>
+              </div>
+              <div class="lab-chart-box">
+                <h4>Tren Moisture Bale (%) vs Kalor (kcal/kg)</h4>
+                <div style="position:relative;height:220px;"><canvas id="chartLabTrend"></canvas></div>
+              </div>
+            </div>
+
+            <details class="bale-timeline-details" style="margin-top:14px;">
+              <summary>💧 Tabel Efektivitas Pengeringan Harian per Line</summary>
+              <div class="table-wrap" style="margin-top:8px;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Tgl Sampling</th>
+                      <th>Line</th>
+                      <th>Bunker</th>
+                      <th>Sblm Compact</th>
+                      <th>Compacting</th>
+                      <th>Sec. Shredder</th>
+                      <th>Ecostar</th>
+                      <th>Dryer 1</th>
+                      <th>Dryer 2</th>
+                      <th>Baler</th>
+                      <th>Δ Reduksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashLabDryingBody"></tbody>
+                </table>
+              </div>
+            </details>
+
+            <details class="bale-timeline-details" style="margin-top:10px;">
+              <summary>📋 Tabel Rincian LHU Kualitas &amp; Komposisi Bale RDF</summary>
+              <div class="table-wrap" style="margin-top:8px;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Tgl Sampling</th>
+                      <th>Tgl Analisa</th>
+                      <th>Line</th>
+                      <th>No LHU</th>
+                      <th>Moisture</th>
+                      <th>Sizing</th>
+                      <th>Ash</th>
+                      <th>Kalor / Anhidrat</th>
+                      <th>Cl (%) / Hg</th>
+                      <th>Komposisi Fisik</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashLabLhuBody"></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+        </div>
+      </details>
+
       <details class="collapsible-section" open>
         <summary class="section-toggle"><span>📋 Detail Report Problem &amp; Rekap Produksi</span></summary>
         <div class="section-body">
@@ -744,6 +843,664 @@
       </details>
     </section>
 
+    <!-- TAB: DASHBOARD LAPORAN (00:00 - 23:59) -->
+    <section id="dashReportTab" class="tab-panel dash-access hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>📊 Dashboard Laporan (Kalender 00:00 – 23:59)</h3>
+            <span class="muted" id="drPeriodLabel">Periode: Hari Ini (00:00 – 23:59)</span>
+          </div>
+          <button type="button" id="drRefreshBtn" class="btn btn-secondary btn-sm">↻ Refresh</button>
+        </div>
+
+        <div class="dash-presets" id="drPresets">
+          <button type="button" class="btn btn-sm preset-btn active" data-dr-preset="today">Hari Ini</button>
+          <button type="button" class="btn btn-sm preset-btn" data-dr-preset="yesterday">Kemarin</button>
+          <button type="button" class="btn btn-sm preset-btn" data-dr-preset="7days">7 Hari Terakhir</button>
+          <button type="button" class="btn btn-sm preset-btn" data-dr-preset="month">Bulan Ini</button>
+        </div>
+
+        <div class="dash-filters">
+          <div class="field">
+            <label for="drDateFrom">Dari Tanggal</label>
+            <input type="date" id="drDateFrom" />
+          </div>
+          <div class="field">
+            <label for="drDateTo">Sampai Tanggal</label>
+            <input type="date" id="drDateTo" />
+          </div>
+          <div class="field">
+            <label for="drFilterLine">Line</label>
+            <select id="drFilterLine">
+              <option value="all">Semua Line</option>
+              <option value="1">Line 1</option>
+              <option value="2">Line 2</option>
+              <option value="3">Line 3</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="drFilterShift">Shift</label>
+            <select id="drFilterShift">
+              <option value="all">Semua Shift</option>
+              <option value="Shift 1">Shift 1</option>
+              <option value="Shift 2">Shift 2</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Total Bale RDF</span>
+          <strong class="kpi-value" id="drKpiBale">0 Bale</strong>
+          <span class="muted" style="font-size:11px;" id="drKpiTonnage">0.0 Ton</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Operasi Aktual</span>
+          <strong class="kpi-value" id="drKpiGross">0 mnt</strong>
+        </div>
+        <div class="kpi-card kpi-critical">
+          <span class="kpi-label">Downtime Hambat Produksi</span>
+          <strong class="kpi-value" id="drKpiDowntime">0 mnt</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Operasi Efektif</span>
+          <strong class="kpi-value" id="drKpiNet">0 mnt</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Availability</span>
+          <strong class="kpi-value" id="drKpiAvail">-</strong>
+          <span class="muted" style="font-size:11px;" id="drKpiBaleRate">0 Bale/jam</span>
+        </div>
+        <div class="kpi-card kpi-open">
+          <span class="kpi-label">Total Problem</span>
+          <strong class="kpi-value" id="drKpiProblems">0</strong>
+          <span class="muted" style="font-size:11px;" id="drKpiOpen">Open: 0</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Rekap Harian per Tanggal &amp; Line (00:00 – 23:59)</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Line</th>
+                <th>Bale RDF</th>
+                <th>Operasi Aktual</th>
+                <th>Downtime</th>
+                <th>Operasi Efektif</th>
+                <th>Avail</th>
+                <th>Suplai (T)</th>
+                <th>Residu (T)</th>
+                <th>Moisture</th>
+              </tr>
+            </thead>
+            <tbody id="drDailyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Rincian Problem dalam Periode (00:00 – 23:59)</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Waktu Masuk</th>
+                <th>Waktu Selesai</th>
+                <th>Line</th>
+                <th>Mesin / Equipment</th>
+                <th>Deskripsi Kendala</th>
+                <th>Dampak</th>
+                <th>Durasi di Periode</th>
+              </tr>
+            </thead>
+            <tbody id="drProblemTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: LAPORAN HARIAN (Admin & Permit manage_reports) -->
+    <section id="reportTab" class="tab-panel report-access hidden">
+      <!-- Toolbar Utama -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>📄 Auto-Generate Laporan Harian RDF Plant Rorotan</h3>
+            <span class="muted" id="rptSaveMeta">Pilih tanggal lalu klik Tarik &amp; Hitung Otomatis</span>
+          </div>
+          <div class="rpt-actions-bar">
+            <button type="button" id="rptAutoPullBtn" class="btn btn-secondary btn-sm">🔄 Tarik &amp; Hitung Otomatis</button>
+            <button type="button" id="rptResetOverridesBtn" class="btn btn-ghost btn-sm" title="Hapus semua override manual agar kembali ke angka sistem">↺ Reset Override</button>
+            <button type="button" id="rptCopyPrevBtn" class="btn btn-ghost btn-sm">📋 Salin Kondisi H-1</button>
+            <button type="button" id="rptToggleConfigBtn" class="btn btn-ghost btn-sm">⚙️ Pejabat &amp; Konstanta</button>
+            <button type="button" id="rptSaveBtn" class="btn btn-primary btn-sm">💾 Simpan Laporan</button>
+          </div>
+        </div>
+
+        <div class="form-grid" style="margin-top:8px;">
+          <div class="field">
+            <label for="rptTanggal">Tanggal Laporan (00:00 – 23:59) *</label>
+            <input type="date" id="rptTanggal" />
+          </div>
+          <div class="field">
+            <label for="rptShiftFilter">Cakupan Shift</label>
+            <select id="rptShiftFilter">
+              <option value="all">Semua Shift (Harian Full)</option>
+              <option value="Shift 1">Shift 1 (08.00 – 16.00)</option>
+              <option value="Shift 2">Shift 2 (16.00 – 24.00)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="rptCutoffJam">Rentang Jam Cut-off (Kondisi Harian)</label>
+            <input type="text" id="rptCutoffJam" placeholder="Contoh: 08.00 – 24.00 22 November 2026" />
+          </div>
+          <div class="field">
+            <label for="rptStatusDokumen">Status Dokumen</label>
+            <select id="rptStatusDokumen">
+              <option value="draft">Draft (Sedang Diisi)</option>
+              <option value="final">Final (Siap Lapor)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="rpt-export-bar">
+          <button type="button" id="rptGenKondisiBtn" class="btn btn-primary btn-sm">📄 Download Kondisi Harian (.docx)</button>
+          <button type="button" id="rptGenKinerjaBtn" class="btn btn-success btn-sm">📑 Download Laporan Kinerja (.docx)</button>
+          <button type="button" id="rptGenWaBtn" class="btn btn-secondary btn-sm">💬 Preview &amp; Copy WA Kadis</button>
+        </div>
+
+        <!-- Panel Konfigurasi Pejabat & Konstanta Plant -->
+        <div id="rptConfigPanel" class="rpt-config-panel hidden">
+          <h4 style="margin:0 0 10px;">⚙️ Master Pejabat Penandatangan &amp; Konstanta Plant</h4>
+          <div class="form-grid">
+            <div class="field">
+              <label for="rptSignPMName">Disusun oleh — Plant Manager</label>
+              <input type="text" id="rptSignPMName" value="Rufidi Chandra" />
+            </div>
+            <div class="field">
+              <label for="rptSignPengawasName">Diperiksa oleh — Pengawas RDF</label>
+              <input type="text" id="rptSignPengawasName" value="Muhammad Andika Firmansyah" />
+            </div>
+            <div class="field">
+              <label for="rptSignPengawasNip">NIP Pengawas</label>
+              <input type="text" id="rptSignPengawasNip" value="NIP 199208062019031019" />
+            </div>
+            <div class="field">
+              <label for="rptSignKadisName">Mengetahui — Kepala Sudin LH</label>
+              <input type="text" id="rptSignKadisName" value="Julius Monangta" />
+            </div>
+            <div class="field">
+              <label for="rptSignKadisNip">NIP Kepala Sudin LH</label>
+              <input type="text" id="rptSignKadisNip" value="NIP 198309212001121001" />
+            </div>
+            <div class="field">
+              <label for="rptConstWaktuOp">Waktu Operasional Rancangan</label>
+              <input type="text" id="rptConstWaktuOp" value="2 shift × 8 jam = 16 jam/hari" />
+            </div>
+            <div class="field">
+              <label for="rptConstKapDesain">Kapasitas Rancangan / Line (ton/hari)</label>
+              <input type="number" id="rptConstKapDesain" value="833" step="1" />
+            </div>
+            <div class="field">
+              <label for="rptConstTotalKap">Total Kapasitas 3 Line</label>
+              <input type="text" id="rptConstTotalKap" value="±2.500 ton/hari" />
+            </div>
+            <div class="field">
+              <label for="rptConstTargetOlah">Target Kapasitas Olah (ton/jam)</label>
+              <input type="number" id="rptConstTargetOlah" value="56" step="1" />
+            </div>
+            <div class="field">
+              <label for="rptConstKapGudang">Kapasitas Gudang Produk (bale)</label>
+              <input type="number" id="rptConstKapGudang" value="1250" step="1" />
+            </div>
+            <div class="field">
+              <label for="rptConstAmbangNeg">Ambang Batas Negative Pressure</label>
+              <input type="text" id="rptConstAmbangNeg" value="-" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Seksi 1: Status Eksekutif & Ringkasan Operasional -->
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>1️⃣ Status Eksekutif &amp; Ringkasan Operasional Plant</span></summary>
+        <div class="section-body">
+          <div class="card">
+            <div class="form-grid">
+              <div class="field">
+                <label for="rptStatusPlant">Status Plant Hari Ini (Kondisi Harian)</label>
+                <select id="rptStatusPlant" data-ovr="status_plant">
+                  <option value="BEROPERASI">BEROPERASI</option>
+                  <option value="TIDAK BEROPERASI">TIDAK BEROPERASI</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptStatusKeseluruhan">Status Keseluruhan Plant (Bag. A &amp; H)</label>
+                <select id="rptStatusKeseluruhan">
+                  <option value="Stabil">Stabil</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                  <option value="Terkendali">Terkendali</option>
+                  <option value="Berisiko">Berisiko</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptTrenH1">Tren vs Hari Sebelumnya</label>
+                <input type="text" id="rptTrenH1" data-ovr="tren_h1" placeholder="-" />
+              </div>
+              <div class="field">
+                <label for="rptJalurOp">Jalur Operasional</label>
+                <input type="text" id="rptJalurOp" data-ovr="jalur_operasional" placeholder="-" />
+              </div>
+              <div class="field">
+                <label for="rptSuplaiTon">Suplai Sampah Masuk (ton)</label>
+                <input type="number" step="0.01" id="rptSuplaiTon" data-ovr="suplai_ton" />
+              </div>
+              <div class="field">
+                <label for="rptRitasi">Jumlah Ritasi (rit)</label>
+                <input type="number" step="1" id="rptRitasi" data-ovr="ritasi" />
+              </div>
+              <div class="field">
+                <label for="rptDwelling">Dwelling Time (menit)</label>
+                <input type="number" step="0.1" id="rptDwelling" data-ovr="dwelling" />
+              </div>
+              <div class="field">
+                <label for="rptSampahDiolah">Estimasi Sampah Diolah Total (ton)</label>
+                <input type="number" step="0.01" id="rptSampahDiolah" data-ovr="sampah_diolah" />
+              </div>
+              <div class="field">
+                <label for="rptTotalBale">Produksi Bale RDF Total (bale)</label>
+                <input type="number" step="1" id="rptTotalBale" data-ovr="total_bale" />
+              </div>
+              <div class="field">
+                <label for="rptEstRdfTon">Estimasi Produksi RDF Total (ton)</label>
+                <input type="number" step="0.01" id="rptEstRdfTon" data-ovr="est_rdf_ton" />
+              </div>
+              <div class="field">
+                <label for="rptYieldPct">Tingkat Perolehan RDF / Yield (%)</label>
+                <input type="number" step="0.1" id="rptYieldPct" data-ovr="yield_pct" />
+              </div>
+              <div class="field">
+                <label for="rptResiduTon">Estimasi / Pengangkutan Residu (ton)</label>
+                <input type="number" step="0.01" id="rptResiduTon" data-ovr="residu_ton" />
+              </div>
+              <div class="field">
+                <label for="rptMoistureSummary">Moisture RDF Ringkasan</label>
+                <input type="text" id="rptMoistureSummary" placeholder="- % (Line 1)" />
+              </div>
+              <div class="field field-span-2">
+                <label for="rptCatatanLain">Catatan Lain Operasional (Bag. 1)</label>
+                <input type="text" id="rptCatatanLain" value="-" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Seksi 2: Matriks Kinerja & Gangguan Utama Per Jalur -->
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>2️⃣ Kinerja &amp; Gangguan Utama Per Jalur (Line 1, Line 2, Line 3)</span></summary>
+        <div class="section-body">
+          <div class="card">
+            <h4 style="margin:0 0 8px;">Bagian C — Kinerja Per Jalur</h4>
+            <div class="table-wrap">
+              <table class="data-table rpt-matrix-table">
+                <thead>
+                  <tr>
+                    <th style="width:220px;">Parameter</th>
+                    <th>Line 1</th>
+                    <th>Line 2</th>
+                    <th>Line 3</th>
+                  </tr>
+                </thead>
+                <tbody id="rptMatrixKinerjaBody"></tbody>
+              </table>
+            </div>
+
+            <h4 style="margin:16px 0 8px;">Bagian D — Gangguan dan Hambatan Utama</h4>
+            <div class="table-wrap">
+              <table class="data-table rpt-matrix-table">
+                <thead>
+                  <tr>
+                    <th style="width:220px;">Uraian</th>
+                    <th>Line 1</th>
+                    <th>Line 2</th>
+                    <th>Line 3</th>
+                  </tr>
+                </thead>
+                <tbody id="rptMatrixGangguanBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Seksi 3: Kondisi Bunker, Gudang & Pengiriman Off-taker -->
+      <details class="collapsible-section">
+        <summary class="section-toggle"><span>3️⃣ Kondisi Bunker, Gudang Produk &amp; Pengiriman Off-taker</span></summary>
+        <div class="section-body">
+          <div class="card">
+            <div class="form-grid">
+              <div class="field">
+                <label for="rptStokBunkerTon">Estimasi Stok Sampah di Bunker (ton)</label>
+                <input type="number" step="0.1" id="rptStokBunkerTon" data-ovr="stok_bunker_ton" />
+              </div>
+              <div class="field">
+                <label for="rptWaktuTinggalBunker">Perkiraan Waktu Tinggal di Bunker (hari)</label>
+                <input type="text" id="rptWaktuTinggalBunker" value="-" />
+              </div>
+              <div class="field">
+                <label for="rptStatusBunker">Status Bunker</label>
+                <select id="rptStatusBunker">
+                  <option value="Terkendali">Terkendali</option>
+                  <option value="Aman">Aman</option>
+                  <option value="Waspada">Waspada</option>
+                  <option value="Penuh">Penuh</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptStokGudangBale">Stok Produk RDF di Gudang (bale)</label>
+                <input type="number" step="1" id="rptStokGudangBale" data-ovr="stok_gudang_bale" />
+              </div>
+              <div class="field">
+                <label for="rptStokGudangTon">Stok Produk RDF di Gudang (ton)</label>
+                <input type="number" step="0.1" id="rptStokGudangTon" data-ovr="stok_gudang_ton" />
+              </div>
+              <div class="field">
+                <label>Sisa Kapasitas Gudang (Otomatis)</label>
+                <div id="rptSisaGudangPreview" class="duration-preview">-</div>
+              </div>
+              <div class="field">
+                <label for="rptStatusGudang">Status Gudang Produk</label>
+                <select id="rptStatusGudang">
+                  <option value="Normal">Normal</option>
+                  <option value="Aman">Aman</option>
+                  <option value="Waspada">Waspada</option>
+                  <option value="Penuh">Penuh</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptOfftakerBale">RDF Diangkut Off-taker (bale)</label>
+                <input type="number" step="1" id="rptOfftakerBale" data-ovr="offtaker_bale" />
+              </div>
+              <div class="field">
+                <label for="rptOfftakerTon">RDF Diangkut Off-taker (ton)</label>
+                <input type="number" step="0.1" id="rptOfftakerTon" data-ovr="offtaker_ton" />
+              </div>
+              <div class="field">
+                <label for="rptStatusOfftaker">Status Pengiriman ke Off-taker</label>
+                <select id="rptStatusOfftaker">
+                  <option value="Stabil">Stabil</option>
+                  <option value="Terhambat">Terhambat</option>
+                  <option value="Tidak Ada Pengiriman">Tidak Ada Pengiriman</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptKendalaOfftaker">Kendala Pengiriman</label>
+                <input type="text" id="rptKendalaOfftaker" value="Normal" />
+              </div>
+              <div class="field">
+                <label for="rptNormalOfftaker">Perkiraan Pengiriman Kembali Normal</label>
+                <input type="text" id="rptNormalOfftaker" value="Normal" />
+              </div>
+              <div class="field">
+                <label for="rptAliranMaterial">Kondisi Aliran Material</label>
+                <input type="text" id="rptAliranMaterial" value="Normal" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Seksi 4: Uji Kualitas Kadar Air (Moisture %) -->
+      <details class="collapsible-section">
+        <summary class="section-toggle"><span>4️⃣ Uji Kualitas Kadar Air / Moisture (%) — 5 Titik Sampling</span></summary>
+        <div class="section-body">
+          <div class="card">
+            <div class="card-header" style="margin-bottom:8px;">
+              <p class="muted" style="margin:0;">Otomatis ditarik dari Google Sheet Lab QC berdasarkan <strong>Tanggal Sampling</strong> (Inlet Dryer mengutamakan <strong>Secondary Shredder</strong>).</p>
+              <button type="button" id="rptSyncLabBtn" class="btn btn-secondary btn-sm">↻ Tarik dari Google Sheet Lab</button>
+            </div>
+            <div id="rptLabStatusBanner" class="pfd-flow-banner hidden" style="margin-bottom:10px;"></div>
+            <div class="table-wrap">
+              <table class="data-table rpt-matrix-table">
+                <thead>
+                  <tr>
+                    <th>Titik Sampling</th>
+                    <th>Line 1 (%)</th>
+                    <th>Line 2 (%)</th>
+                    <th>Line 3 (%)</th>
+                  </tr>
+                </thead>
+                <tbody id="rptMoistureBody"></tbody>
+              </table>
+            </div>
+            <div id="rptLabQualityPreview" class="rpt-lab-preview hidden"></div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Seksi 5: Kebersihan, Lingkungan, Pengendalian Kebauan & K3 -->
+      <details class="collapsible-section">
+        <summary class="section-toggle"><span>5️⃣ Kebersihan, Lingkungan, Pengendalian Kebauan &amp; K3</span></summary>
+        <div class="section-body">
+          <div class="card">
+            <div class="form-grid">
+              <div class="field">
+                <label for="rptKebersihanStatus">Kondisi Kebersihan Plant (Tabel F.2)</label>
+                <select id="rptKebersihanStatus">
+                  <option value="Normal">Normal</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                </select>
+              </div>
+              <div class="field field-span-2">
+                <label for="rptKebersihanNarasi">Kebersihan Area Plant (Narasi Kondisi Harian)</label>
+                <input type="text" id="rptKebersihanNarasi" value="Normal" />
+              </div>
+              <div class="field">
+                <label for="rptMaterialTercecer">Material Tercecer</label>
+                <input type="text" id="rptMaterialTercecer" value="Tidak ada" />
+              </div>
+              <div class="field">
+                <label for="rptKondisiBunkerArea">Kondisi Bunker (F.2)</label>
+                <select id="rptKondisiBunkerArea">
+                  <option value="Normal">Normal</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptKondisiGudangArea">Kondisi Gudang Produk RDF (F.2)</label>
+                <select id="rptKondisiGudangArea">
+                  <option value="Normal">Normal</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptKondisiResiduArea">Kondisi Area Residu (F.2)</label>
+                <select id="rptKondisiResiduArea">
+                  <option value="Normal">Normal</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptKetResidu">Keterangan Pengangkutan Residu (Bag. 4)</label>
+                <input type="text" id="rptKetResidu" value="Diangkut ke TPST Bantargebang" />
+              </div>
+              <div class="field">
+                <label for="rptKondisiLindiArea">Kondisi Penyaluran Lindi (F.2)</label>
+                <select id="rptKondisiLindiArea">
+                  <option value="Normal">Normal</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptKetLindi">Keterangan Pengolahan Lindi (Bag. 4)</label>
+                <input type="text" id="rptKetLindi" value="Dialirkan dan diolah di WWTP" />
+              </div>
+              <div class="field">
+                <label for="rptKondisiAkses">Kondisi Akses / Jalur Kerja (F.2)</label>
+                <select id="rptKondisiAkses">
+                  <option value="Normal">Normal</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptKondisiKebauan">Kondisi Kebauan (F.3)</label>
+                <select id="rptKondisiKebauan">
+                  <option value="Normal">Normal</option>
+                  <option value="Tercium bau">Tercium bau</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptNegPressure">Negative Pressure Area Plant/Bunker</label>
+                <input type="text" id="rptNegPressure" value="Data belum tersedia" />
+              </div>
+              <div class="field">
+                <label for="rptStatusDeodorizer">Status Deodorizer (F.3)</label>
+                <select id="rptStatusDeodorizer">
+                  <option value="Normal">Normal</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                  <option value="Tidak Beroperasi">Tidak Beroperasi</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptSistemKebauan">Sistem Pengendalian Kebauan &amp; Emisi (Bag. 4)</label>
+                <select id="rptSistemKebauan">
+                  <option value="Beroperasi">Beroperasi</option>
+                  <option value="Tidak Beroperasi">Tidak Beroperasi</option>
+                </select>
+              </div>
+              <div class="field field-span-2">
+                <label for="rptSumberKebauan">Sumber Kebauan Dominan</label>
+                <input type="text" id="rptSumberKebauan" value="Potensi rilis kebauan dari bunker" />
+              </div>
+              <div class="field field-span-2">
+                <label for="rptTindakanKebauan">Tindakan Pengendalian Kebauan</label>
+                <input type="text" id="rptTindakanKebauan" value="Penutupan pintu hanggar dan pengoperasian water mist" />
+              </div>
+              <div class="field">
+                <label for="rptHasilKebauan">Hasil Tindakan Kebauan</label>
+                <input type="text" id="rptHasilKebauan" value="Cukup efektif" />
+              </div>
+              <div class="field">
+                <label for="rptKondisiK3">Kondisi K3 Area Kerja</label>
+                <select id="rptKondisiK3">
+                  <option value="Aman">Aman</option>
+                  <option value="Perlu perhatian">Perlu perhatian</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rptInsidenK3">Kejadian Kecelakaan / Insiden K3</label>
+                <input type="text" id="rptInsidenK3" value="-" />
+              </div>
+              <div class="field">
+                <label for="rptKeluhanWarga">Keluhan Warga Sekitar</label>
+                <input type="text" id="rptKeluhanWarga" value="-" />
+              </div>
+              <div class="field field-span-3">
+                <label for="rptTindakLanjutK3">Tindak Lanjut Kebersihan, Lingkungan, dan K3 (F.5 — satu poin per baris)</label>
+                <textarea id="rptTindakLanjutK3" rows="2">Memastikan pintu hanggar tetap tertutup dan pengoperasian Water Mist</textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Seksi 6: Pengendalian, Proyeksi 24-72 Jam, Arahan Kadis & Kesimpulan -->
+      <details class="collapsible-section" open>
+        <summary class="section-toggle"><span>6️⃣ Pengendalian, Proyeksi 24–72 Jam, Arahan Kadis &amp; Kesimpulan</span></summary>
+        <div class="section-body">
+          <div class="card">
+            <div class="form-grid">
+              <div class="field field-span-2">
+                <label for="rptDampakUtama">Dampak Utama Gangguan</label>
+                <input type="text" id="rptDampakUtama" value="-" />
+              </div>
+              <div class="field">
+                <label for="rptTindakanDilakukan">Tindakan yang Telah Dilakukan</label>
+                <input type="text" id="rptTindakanDilakukan" value="-" />
+              </div>
+              <div class="field field-span-2">
+                <label for="rptTindakanPengendalian">Tindakan Pengendalian Hari Ini / Rencana Pengendali</label>
+                <input type="text" id="rptTindakanPengendalian" value="Monitoring pembersihan area hanggar dan penutupan pintu hanggar" />
+              </div>
+              <div class="field">
+                <label for="rptRisikoUtama">Risiko Utama yang Perlu Dikendalikan</label>
+                <input type="text" id="rptRisikoUtama" value="Potensi rilisnya kebauan dari bunker" />
+              </div>
+              <div class="field">
+                <label for="rptProyeksi24Status">Proyeksi 24 Jam (Status)</label>
+                <select id="rptProyeksi24Status">
+                  <option value="AMAN">AMAN</option>
+                  <option value="PERLU PENGENDALIAN" selected>PERLU PENGENDALIAN</option>
+                  <option value="BERISIKO">BERISIKO</option>
+                </select>
+              </div>
+              <div class="field field-span-2">
+                <label for="rptProyeksi24Ket">Proyeksi 24 Jam (Keterangan)</label>
+                <input type="text" id="rptProyeksi24Ket" placeholder="Contoh: Pengoperasian Line 1 pada ..." />
+              </div>
+              <div class="field">
+                <label for="rptProyeksi48Status">Proyeksi 48–72 Jam (Status)</label>
+                <select id="rptProyeksi48Status">
+                  <option value="AMAN">AMAN</option>
+                  <option value="PERLU PENGENDALIAN" selected>PERLU PENGENDALIAN</option>
+                  <option value="BERISIKO">BERISIKO</option>
+                </select>
+              </div>
+              <div class="field field-span-2">
+                <label for="rptProyeksi48Ket">Proyeksi 48–72 Jam (Keterangan)</label>
+                <input type="text" id="rptProyeksi48Ket" placeholder="Contoh: Pengoperasian Line 1 pada ..." />
+              </div>
+              <div class="field field-span-2">
+                <label for="rptTargetBesok">Target Pengolahan Hari Berikutnya</label>
+                <input type="text" id="rptTargetBesok" placeholder="Contoh: Pengoperasian Line 1 dengan suplai sampah 300 - 400 ton." />
+              </div>
+              <div class="field">
+                <label for="rptPerluArahan">Perlu Arahan Kepala Dinas? (Bag. A)</label>
+                <select id="rptPerluArahan">
+                  <option value="Tidak">Tidak</option>
+                  <option value="Ya">Ya</option>
+                </select>
+              </div>
+              <div class="field field-span-3">
+                <label for="rptArahanKet">Hal yang Memerlukan Arahan Kepala Dinas (Bag. 6 &amp; H)</label>
+                <input type="text" id="rptArahanKet" value="NIHIL" />
+              </div>
+              <div class="field">
+                <label for="rptKsmPlant">Kesimpulan — Kondisi Plant</label>
+                <input type="text" id="rptKsmPlant" value="STABIL/TERKENDALI" />
+              </div>
+              <div class="field">
+                <label for="rptKsmBunker">Kesimpulan — Kondisi Bunker</label>
+                <input type="text" id="rptKsmBunker" value="aman" />
+              </div>
+              <div class="field">
+                <label for="rptKsmGudang">Kesimpulan — Kapasitas Gudang</label>
+                <input type="text" id="rptKsmGudang" value="aman" />
+              </div>
+              <div class="field">
+                <label for="rptKsmLingkungan">Kesimpulan — Kebersihan &amp; Lingkungan</label>
+                <input type="text" id="rptKsmLingkungan" value="aman" />
+              </div>
+              <div class="field field-span-2">
+                <label>Preview Kalimat Kesimpulan (Kondisi Harian)</label>
+                <div id="rptKesimpulanPreview" class="duration-preview" style="font-size:12px;line-height:1.5;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
     <!-- TAB 3: MANAJEMEN USER (admin only) -->
     <section id="userTab" class="tab-panel admin-only hidden">
       <div class="card">
@@ -775,6 +1532,7 @@
             <div id="newUserPermGroup" class="permit-grid">
               <label class="permit-check"><input type="checkbox" value="view_scada" /> Lihat SCADA</label>
               <label class="permit-check"><input type="checkbox" value="manage_timbangan" /> Lihat Mass Balance &amp; Timbangan</label>
+              <label class="permit-check"><input type="checkbox" value="manage_reports" /> Kelola &amp; Generate Laporan Harian</label>
               <label class="permit-check"><input type="checkbox" value="manage_equip" /> Kelola Master Equipment</label>
               <label class="permit-check"><input type="checkbox" value="edit_all_logs" /> Edit Semua Log Problem</label>
               <label class="permit-check"><input type="checkbox" value="delete_logs" /> Hapus Log Problem</label>
@@ -886,6 +1644,8 @@
               <option value="baleHistory">Produksi Bale RDF</option>
               <option value="baleTimelineEvents">Timeline Event Bale</option>
               <option value="prodSessions">Sesi Waktu Produksi</option>
+              <option value="labQuality">Lab Kualitas &amp; Moisture RDF (GSheet)</option>
+              <option value="baleComposition">Komposisi Fisik Bale RDF (GSheet)</option>
             </select>
           </div>
           <div class="form-group">
@@ -962,6 +1722,7 @@
           <div id="editUserPermGroup" class="permit-grid">
             <label class="permit-check"><input type="checkbox" value="view_scada" /> Lihat SCADA</label>
             <label class="permit-check"><input type="checkbox" value="manage_timbangan" /> Lihat Mass Balance &amp; Timbangan</label>
+            <label class="permit-check"><input type="checkbox" value="manage_reports" /> Kelola &amp; Generate Laporan Harian</label>
             <label class="permit-check"><input type="checkbox" value="manage_equip" /> Kelola Master Equipment</label>
             <label class="permit-check"><input type="checkbox" value="edit_all_logs" /> Edit Semua Log Problem</label>
             <label class="permit-check"><input type="checkbox" value="delete_logs" /> Hapus Log Problem</label>
@@ -1038,6 +1799,17 @@
           <div class="field field-span-3">
             <label for="eKegiatanPerbaikan">Deskripsi Kegiatan Perbaikan</label>
             <textarea id="eKegiatanPerbaikan" rows="2" placeholder="Jelaskan kegiatan/langkah perbaikan yang dilakukan..."></textarea>
+          </div>
+          <div class="field field-span-2">
+            <label for="eEstimasiNormal">Perkiraan Kembali Normal / ETA (Opsional)</label>
+            <input type="text" id="eEstimasiNormal" placeholder="Contoh: Besok 08:00 / 23 Nov 2026" />
+          </div>
+          <div class="field">
+            <label for="ePerluEskalasi">Perlu Eskalasi Pimpinan?</label>
+            <select id="ePerluEskalasi">
+              <option value="false">Tidak</option>
+              <option value="true">Ya — Perlu Eskalasi</option>
+            </select>
           </div>
         </div>
 
@@ -1387,9 +2159,13 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="config.js?v=20261220d"></script>
+  <script src="config.js?v=20261221b"></script>
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="app.js?v=20261220d"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="app.js?v=20261221c"></script>
+  <script src="lab-sheets.js?v=20261221c"></script>
+  <script src="report.js?v=20261221c"></script>
+  <script src="dash-report.js?v=20261221c"></script>
 </body>
 </html>

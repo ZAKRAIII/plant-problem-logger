@@ -7,7 +7,7 @@ Dokumen ini menjadi panduan standar operasional penggunaan aplikasi **Plant Prob
 ## 1. Login & Hak Akses
 1. Buka aplikasi melalui alamat lokal (`http://localhost:3001`) atau alamat web GitHub Pages.
 2. Login menggunakan akun masing-masing (Teknisi/Operator atau Admin).
-   - **Operator / Teknisi**: dapat mencatat Start/Stop Produksi, input & resolve Log Problem, dan input Bale manual.
+   - **Operator / Teknisi**: dapat mencatat Start/Stop Produksi, input & resolve Log Problem, dan input Bale manual. Admin dapat memberikan **Permit Fitur Tambahan** (seperti *Lihat SCADA*, *Lihat Mass Balance & Timbangan*, *Kelola & Generate Laporan Harian*, *Kelola Master Equipment*, *Edit Semua Log*, *Hapus Log*, *Export CSV*).
    - **Admin**: memiliki akses penuh ke **Dashboard**, **Master Equipment**, **Manajemen User**, **Tab Dev**, dan tombol **Auto Bale L1/L2/L3**.
 
 ---
@@ -95,3 +95,18 @@ Jika kolom `Shift` pada data lama kosong, sistem membaca shift dari jam masuk:
 1. Buka tab **Dashboard**, atur filter periode (`Hari Ini`, `Kemarin`, `7 Hari Terakhir`, `Bulan Ini`, atau rentang tanggal custom) serta filter tambahan (`Line`, `Shift`, `Progress`, `Filter Durasi`, `Dampak Produksi`).
 2. Klik **Copy Report WA** — sistem akan membuka jendela **Preview Report** (`#waReportModal`) yang sudah memuat ringkasan filter aktif, Total Downtime (Merged), Total Waktu Keseluruhan (Akumulasi), Total Bale, Waktu Produksi Efektif, Avail (%), dan daftar problem.
 3. Periksa atau edit teks bila perlu, lalu klik **Salin Pesan** atau **Kirim via WhatsApp**.
+
+---
+
+## 7. SOP Auto-Generate Laporan Harian (`.docx` & WA Kadis)
+1. Buka tab **📄 Laporan Harian** (khusus Admin atau user dengan permit `Kelola & Generate Laporan Harian`).
+2. Pilih **Tanggal Laporan**, klik **`🔄 Tarik & Hitung Otomatis`** untuk menarik data Bale, Sesi Operasi, Downtime, Timbangan, Bunker/Gudang, Suhu Puncak `T1–T3`, serta **Moisture 5 titik dari Google Sheet Lab QC** (berdasarkan `Tanggal Sampling`).
+3. Lengkapi data lapangan (HSE/Kebersihan/Kebauan/K3 bisa disalin cepat via **`📋 Salin Kondisi H-1`**) dan **Proyeksi 24–72 Jam**, lalu klik **`💾 Simpan Laporan`**.
+4. Unduh **`Kondisi Harian RDF Plant Rorotan.docx`**, **`LAPORAN HARIAN KINERJA.docx`**, atau salin **WA Kadis**.
+   > Panduan detail multi-tim tersedia di [laporan/PANDUAN_PENGGUNAAN_LAPORAN_HARIAN.md](file:///c:/Users/MyPC%20PRO/Gith/plant-problem-logger/laporan/PANDUAN_PENGGUNAAN_LAPORAN_HARIAN.md).
+
+---
+
+## 8. Monitoring Mass Balance Timbangan & Kualitas LHU / Komposisi Bale RDF
+1. **Mass Balance & Timbangan (Dashboard):** Membandingkan input sampah dari jembatan timbang terhadap output Bale SCADA (`1 bale = 800 kg`), estimasi sampah terolah, dan saldo Bunker / Gudang Produk RDF (gunakan **Kalibrasi Bunker** untuk menyetel patokan awal).
+2. **Kualitas LHU & Komposisi Bale RDF (Dashboard):** Menarik data live dari Google Sheet Lab QC (`Raw Data RDF` & `Komposisi RDF`) berdasarkan `Tanggal Sampling` untuk memantau Moisture, Kalor, Ash, Sizing, Klorin, Merkuri, efektivitas pengeringan hulu–hilir, dan komposisi fisik Bale.

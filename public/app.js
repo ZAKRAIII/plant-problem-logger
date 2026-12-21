@@ -18,6 +18,8 @@ const state = {
   prodSessions: [],
   timbanganHistory: [],
   bunkerCalibrations: [],
+  labQuality: [],
+  baleComposition: [],
   logsPage: 1,
   dashReportPage: 1,
   formReportMedia: [],
@@ -171,6 +173,7 @@ function loadSession() {
 const USER_PERMITS = [
   { key: "view_scada", label: "SCADA" },
   { key: "manage_timbangan", label: "Timbangan" },
+  { key: "manage_reports", label: "Laporan Harian" },
   { key: "manage_equip", label: "Equipment" },
   { key: "edit_all_logs", label: "Edit Semua" },
   { key: "delete_logs", label: "Hapus Log" },
@@ -265,6 +268,9 @@ function applyRoleUI() {
   });
   document.querySelectorAll(".guest-only").forEach((el) => {
     el.classList.toggle("hidden", !isGuestUser);
+  });
+  document.querySelectorAll(".report-access").forEach((el) => {
+    el.classList.toggle("hidden", !(isAdminUser || hasPermit("manage_reports")));
   });
 
   // Permit khusus untuk teknisi yang diberi izin oleh Admin
@@ -702,12 +708,25 @@ async function api(url, options = {}) {
       lampiran_report: asArray(body.lampiran_report),
       lampiran_resolve: asArray(body.lampiran_resolve),
     };
-    const rows = await supabaseRest("problem_logs", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify(payload),
-    });
-    return rows[0];
+    try {
+      const rows = await supabaseRest("problem_logs", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(payload),
+      });
+      return rows[0];
+    } catch (err) {
+      if (/estimasi_normal|perlu_eskalasi/i.test(String(err.message || ""))) {
+        const { estimasi_normal, perlu_eskalasi, ...legacyPayload } = payload;
+        const rows = await supabaseRest("problem_logs", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(legacyPayload),
+        });
+        return rows[0];
+      }
+      throw err;
+    }
   }
 
   const logMatch = url.match(/^\/api\/logs\/(\d+)$/);
@@ -725,12 +744,25 @@ async function api(url, options = {}) {
       lampiran_report: asArray(body.lampiran_report),
       lampiran_resolve: asArray(body.lampiran_resolve),
     };
-    const rows = await supabaseRest(`problem_logs?id=eq.${id}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify(payload),
-    });
-    return rows[0];
+    try {
+      const rows = await supabaseRest(`problem_logs?id=eq.${id}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(payload),
+      });
+      return rows[0];
+    } catch (err) {
+      if (/estimasi_normal|perlu_eskalasi/i.test(String(err.message || ""))) {
+        const { estimasi_normal, perlu_eskalasi, ...legacyPayload } = payload;
+        const rows = await supabaseRest(`problem_logs?id=eq.${id}`, {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(legacyPayload),
+        });
+        return rows[0];
+      }
+      throw err;
+    }
   }
 
   if (logMatch && method === "DELETE") {
@@ -812,6 +844,12 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
       renderDashBaleTimeline();
       if (dashChartsVisible) renderDashCharts();
     }
+    if (btn.dataset.tab === "dashReportTab" && canViewDashboard()) {
+      window.initOrRefreshDashReportTab?.();
+    }
+    if (btn.dataset.tab === "reportTab" && (isAdmin() || hasPermit("manage_reports"))) {
+      window.initOrRefreshReportTab?.();
+    }
   });
 });
 
@@ -892,7 +930,7 @@ function populateSelectOptions() {
   $("fShift").innerHTML = shiftOpts;
   $("eShift").innerHTML = shiftOpts;
   if ($("dashFilterShift")) {
-    $("dashFilterShift").innerHTML = `<option value="all">Semua Shift</option>` +
+    $("dashFilterShift").innerHTML = `<option value="all">Semua Shift</option><option value="00_24">Kalender (00:00 – 23:59)</option>` +
       state.shifts.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   }
 
@@ -1342,6 +1380,8 @@ $("logForm").addEventListener("submit", async (e) => {
     menghambat_produksi: $("fMenghambatProduksi").checked,
     pic_teknisi: $("fPic").value.trim(),
     deskripsi_kegiatan_perbaikan: $("fKegiatanPerbaikan").value.trim(),
+    estimasi_normal: $("fEstimasiNormal") ? $("fEstimasiNormal").value.trim() : "",
+    perlu_eskalasi: $("fPerluEskalasi") ? $("fPerluEskalasi").value === "true" : false,
     lampiran_report: state.formReportMedia,
     lampiran_resolve: state.formResolveMedia,
     tanggal_problem_selesai: $("fTanggalSelesai").value,
@@ -2293,6 +2333,8 @@ window.openEditLogModal = function (id, quickResolve = false) {
   $("eMenghambatProduksi").checked = Boolean(log.menghambat_produksi);
   $("ePic").value = log.pic_teknisi || "";
   $("eKegiatanPerbaikan").value = log.deskripsi_kegiatan_perbaikan || log.tindakan || "";
+  if ($("eEstimasiNormal")) $("eEstimasiNormal").value = log.estimasi_normal || "";
+  if ($("ePerluEskalasi")) $("ePerluEskalasi").value = log.perlu_eskalasi ? "true" : "false";
   $("eTanggalMasuk").value = log.tanggal_problem_masuk || "";
   $("eJamMasuk").value = log.jam_problem_masuk || "";
   state.editReportMedia = [...asArray(log.lampiran_report)];
@@ -2352,6 +2394,8 @@ $("editLogForm").addEventListener("submit", async (e) => {
     menghambat_produksi: $("eMenghambatProduksi").checked,
     pic_teknisi: $("ePic").value.trim(),
     deskripsi_kegiatan_perbaikan: $("eKegiatanPerbaikan").value.trim(),
+    estimasi_normal: $("eEstimasiNormal") ? $("eEstimasiNormal").value.trim() : "",
+    perlu_eskalasi: $("ePerluEskalasi") ? $("ePerluEskalasi").value === "true" : false,
     lampiran_report: state.editReportMedia,
     lampiran_resolve: state.editResolveMedia,
     tanggal_problem_masuk: $("eTanggalMasuk").value,
@@ -2942,6 +2986,65 @@ function applyDashPreset(preset) {
   });
 }
 
+function calcClippedWindowMin(sDate, sTime, eDate, eTime, winStartMs, winEndMs) {
+  if (!sDate || !sTime) return 0;
+  const tStart = sTime.length === 5 ? `${sTime}:00` : sTime;
+  const sMs = new Date(`${sDate}T${tStart}`).getTime();
+  if (Number.isNaN(sMs)) return 0;
+  let eMs;
+  if (eDate && eTime) {
+    const tEnd = eTime.length === 5 ? `${eTime}:00` : eTime;
+    eMs = new Date(`${eDate}T${tEnd}`).getTime();
+    if (Number.isNaN(eMs)) eMs = Date.now();
+    if (eMs < sMs) eMs += 24 * 3600 * 1000;
+  } else {
+    eMs = Math.min(Date.now(), winEndMs);
+  }
+  const os = Math.max(sMs, winStartMs);
+  const oe = Math.min(eMs, winEndMs);
+  return oe > os ? Math.round((oe - os) / 60000) : 0;
+}
+
+function calcMergedClippedDowntimeMinutes(logs, winStartMs, winEndMs) {
+  const byLine = new Map();
+  for (const l of (logs || [])) {
+    if (!l || !l.tanggal_problem_masuk || !l.jam_problem_masuk) continue;
+    if (String(l.line || "").toLowerCase() === "residu") continue;
+    const tS = l.jam_problem_masuk.length === 5 ? `${l.jam_problem_masuk}:00` : l.jam_problem_masuk;
+    const sMs = new Date(`${l.tanggal_problem_masuk}T${tS}`).getTime();
+    if (Number.isNaN(sMs)) continue;
+    let eMs;
+    if (l.tanggal_problem_selesai && l.jam_problem_selesai) {
+      const tE = l.jam_problem_selesai.length === 5 ? `${l.jam_problem_selesai}:00` : l.jam_problem_selesai;
+      eMs = new Date(`${l.tanggal_problem_selesai}T${tE}`).getTime();
+      if (Number.isNaN(eMs)) eMs = Date.now();
+      if (eMs < sMs) eMs += 24 * 3600 * 1000;
+    } else {
+      eMs = Math.min(Date.now(), winEndMs);
+    }
+    const os = Math.max(sMs, winStartMs);
+    const oe = Math.min(eMs, winEndMs);
+    if (oe <= os) continue;
+    const ln = String(l.line || "1");
+    if (!byLine.has(ln)) byLine.set(ln, []);
+    byLine.get(ln).push([os, oe]);
+  }
+  let totalMs = 0;
+  for (const ivs of byLine.values()) {
+    ivs.sort((a, b) => a[0] - b[0]);
+    let [cs, ce] = ivs[0];
+    for (let i = 1; i < ivs.length; i++) {
+      if (ivs[i][0] <= ce) ce = Math.max(ce, ivs[i][1]);
+      else {
+        totalMs += ce - cs;
+        [cs, ce] = ivs[i];
+      }
+    }
+    totalMs += ce - cs;
+  }
+  return Math.round(totalMs / 60000);
+}
+
 function getDashFilteredLogs() {
   const dFrom = $("dashDateFrom")?.value || "";
   const dTo = $("dashDateTo")?.value || "";
@@ -2950,14 +3053,20 @@ function getDashFilteredLogs() {
   const prog = $("dashFilterProgress")?.value || "all";
   const minDur = $("dashFilterMinDuration")?.value || "all";
   const impact = $("dashFilterImpact")?.value || "all";
+  const winStartMs = dFrom ? new Date(`${dFrom}T00:00:00`).getTime() : 0;
+  const winEndMs = dTo ? new Date(`${dTo}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
 
   return state.logs
     .filter((l) => {
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
-      if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
-      if (dTo && l.tanggal_problem_masuk > dTo) return false;
+      if (shift === "00_24") {
+        if (calcClippedWindowMin(l.tanggal_problem_masuk, l.jam_problem_masuk, l.tanggal_problem_selesai, l.jam_problem_selesai, winStartMs, winEndMs) <= 0) return false;
+      } else {
+        if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
+        if (dTo && l.tanggal_problem_masuk > dTo) return false;
+        if (shift !== "all" && String(l.shift || "") !== shift) return false;
+      }
       if (line !== "all" && String(l.line) !== line) return false;
-      if (shift !== "all" && String(l.shift || "") !== shift) return false;
       if (prog === "open" && isResolved) return false;
       if (prog === "resolved" && !isResolved) return false;
       if (impact === "prod" && l.menghambat_produksi !== true) return false;
@@ -2975,6 +3084,17 @@ function renderAdminDashboard() {
   if (!canViewDashboard() || !$("dashReportTableBody")) return;
   const rows = getDashFilteredLogs();
   const impactFilter = $("dashFilterImpact")?.value || "all";
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
+  const lineFilter = $("dashFilterLine")?.value || "all";
+  const shiftFilter = $("dashFilterShift")?.value || "all";
+  const isCal0024 = shiftFilter === "00_24";
+  const winStartMs = dFrom ? new Date(`${dFrom}T00:00:00`).getTime() : 0;
+  const winEndMs = dTo ? new Date(`${dTo}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
+
+  const getRowDur = (l) => (isCal0024
+    ? calcClippedWindowMin(l.tanggal_problem_masuk, l.jam_problem_masuk, l.tanggal_problem_selesai, l.jam_problem_selesai, winStartMs, winEndMs)
+    : getEffectiveDurationMinutes(l).minutes);
 
   let openCount = 0;
   let totalMinutes = 0;
@@ -2984,7 +3104,7 @@ function renderAdminDashboard() {
   rows.forEach((l) => {
     const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
     if (!isResolved) openCount++;
-    const { minutes } = getEffectiveDurationMinutes(l);
+    const minutes = getRowDur(l);
     totalMinutes += minutes;
     if (l.menghambat_produksi === true) prodMinutes += minutes;
 
@@ -3003,29 +3123,35 @@ function renderAdminDashboard() {
     eqItem.minutes += minutes;
   });
 
-  const shownTotalMinutes = impactFilter === "all"
-    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true))
-    : calcMergedDowntimeMinutes(rows);
+  const targetDtLogs = impactFilter === "all" ? rows.filter((l) => l.menghambat_produksi === true) : rows;
+  const shownTotalMinutes = isCal0024
+    ? calcMergedClippedDowntimeMinutes(targetDtLogs, winStartMs, winEndMs)
+    : calcMergedDowntimeMinutes(targetDtLogs);
   const avgMinutes = rows.length > 0 ? Math.round(shownTotalMinutes / rows.length) : 0;
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
 
   const prodRows = getFilteredProdSessions();
-  const prodGrossMin = prodRows.reduce((acc, s) => acc + getProdSessionMinutes(s).minutes, 0);
-  const dFrom = $("dashDateFrom")?.value || "";
-  const dTo = $("dashDateTo")?.value || "";
-  const lineFilter = $("dashFilterLine")?.value || "all";
-  const allProdDowntimeMin = calcMergedDowntimeMinutes(
-    state.logs.filter((l) => {
-      if (l.menghambat_produksi !== true) return false;
-      if (String(l.line || "").toLowerCase() === "residu") return false;
-      if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
-      if (dTo && l.tanggal_problem_masuk > dTo) return false;
-      if (lineFilter !== "all" && String(l.line) !== lineFilter) return false;
-      return true;
-    })
-  );
-  const mergedDowntimeMin = getMergedDowntimeMinutes(rows);
+  const prodGrossMin = prodRows.reduce((acc, s) => acc + (
+    isCal0024
+      ? calcClippedWindowMin(s.tanggal, s.waktu_mulai, s.waktu_selesai ? s.tanggal : "", s.waktu_selesai, winStartMs, winEndMs)
+      : getProdSessionMinutes(s).minutes
+  ), 0);
+  const allProdDtLogs = state.logs.filter((l) => {
+    if (l.menghambat_produksi !== true) return false;
+    if (String(l.line || "").toLowerCase() === "residu") return false;
+    if (lineFilter !== "all" && String(l.line) !== lineFilter) return false;
+    if (isCal0024) {
+      return calcClippedWindowMin(l.tanggal_problem_masuk, l.jam_problem_masuk, l.tanggal_problem_selesai, l.jam_problem_selesai, winStartMs, winEndMs) > 0;
+    }
+    if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
+    if (dTo && l.tanggal_problem_masuk > dTo) return false;
+    return true;
+  });
+  const allProdDowntimeMin = isCal0024
+    ? calcMergedClippedDowntimeMinutes(allProdDtLogs, winStartMs, winEndMs)
+    : calcMergedDowntimeMinutes(allProdDtLogs);
+  const mergedDowntimeMin = isCal0024 ? shownTotalMinutes : getMergedDowntimeMinutes(rows);
   const prodNetMin = Math.max(0, prodGrossMin - allProdDowntimeMin);
   const availPct = prodGrossMin > 0 ? Math.round((prodNetMin / prodGrossMin) * 100) : null;
   const baleRate = prodNetMin > 0 ? (totalBale / (prodNetMin / 60)).toFixed(1) : "0";
@@ -3048,6 +3174,7 @@ function renderAdminDashboard() {
   if (dashChartsVisible) renderDashCharts();
   renderDashBaleTimeline();
   renderDashTimbangan();
+  window.renderDashLabSection?.();
 
   renderDashBaleTable(baleRows);
   renderDashProdTable(prodRows);
@@ -3140,11 +3267,41 @@ function getFilteredBaleHistory() {
     if (hh >= 16 && hh < 24) return "Shift 2";
     return "Shift 3";
   };
+  if (shift === "00_24") {
+    const agg = new Map();
+    const datesWithEvents = new Set();
+    for (const ev of (state.baleTimelineEvents || [])) {
+      if (!ev || !ev.ts) continue;
+      const dt = getLocalDateStr(new Date(ev.ts));
+      if (dFrom && dt < dFrom) continue;
+      if (dTo && dt > dTo) continue;
+      const ln = String(ev.line || "1");
+      if (line !== "all" && ln !== line) continue;
+      datesWithEvents.add(dt);
+      const sh = ev.shift || "Shift 1";
+      const key = `${dt}|${ln}|${sh}`;
+      if (!agg.has(key)) {
+        agg.set(key, { tanggal: dt, line: ln, shift: sh, total_bale: 0, updated_at: new Date(ev.ts).toISOString(), updated_by: "SCADA Auto (00-24)" });
+      }
+      const item = agg.get(key);
+      item.total_bale += Number(ev.delta) || 0;
+      if (new Date(ev.ts).toISOString() > item.updated_at) item.updated_at = new Date(ev.ts).toISOString();
+    }
+    for (const b of (state.baleHistory || [])) {
+      if (dFrom && b.tanggal < dFrom) continue;
+      if (dTo && b.tanggal > dTo) continue;
+      if (line !== "all" && String(b.line || "1") !== line) continue;
+      if (datesWithEvents.has(b.tanggal)) continue;
+      const key = `${b.tanggal}|${b.line || "1"}|${b.shift || "Shift 1"}`;
+      if (!agg.has(key)) agg.set(key, b);
+    }
+    return Array.from(agg.values()).sort((a, b) => b.tanggal.localeCompare(a.tanggal) || String(a.line).localeCompare(String(b.line)));
+  }
   return (state.baleHistory || []).filter((b) => {
     if (dFrom && b.tanggal < dFrom) return false;
     if (dTo && b.tanggal > dTo) return false;
     if (line !== "all" && String(b.line || "1") !== line) return false;
-    if (shift !== "all") {
+    if (shift !== "all" && shift !== "00_24") {
       const bShift = String(b.shift || "").trim() || inferShiftFromIso(b.updated_at);
       if (bShift !== shift) return false;
     }
@@ -3856,10 +4013,15 @@ function getFilteredProdSessions() {
   const dTo = $("dashDateTo")?.value || "";
   const line = $("dashFilterLine")?.value || "all";
   const shift = $("dashFilterShift")?.value || "all";
+  const winStartMs = dFrom ? new Date(`${dFrom}T00:00:00`).getTime() : 0;
+  const winEndMs = dTo ? new Date(`${dTo}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
   return (state.prodSessions || []).filter((s) => {
+    if (line !== "all" && String(s.line) !== line) return false;
+    if (shift === "00_24") {
+      return calcClippedWindowMin(s.tanggal, s.waktu_mulai, s.waktu_selesai ? s.tanggal : "", s.waktu_selesai, winStartMs, winEndMs) > 0;
+    }
     if (dFrom && s.tanggal < dFrom) return false;
     if (dTo && s.tanggal > dTo) return false;
-    if (line !== "all" && String(s.line) !== line) return false;
     if (shift !== "all") {
       if (s.shift && String(s.shift).trim() !== shift) return false;
       if (!s.shift && getShiftOverlapMinutes(s, shift) <= 0) return false;
@@ -4732,7 +4894,10 @@ async function loadAppData() {
     if (isAdmin()) loadTimbanganData(false);
     renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
+    window.ensureLabSheetsLoaded?.(false);
     renderAll();
+    window.initOrRefreshDashReportTab?.();
+    window.initOrRefreshReportTab?.();
     maybeShowTutorial();
   }
 }

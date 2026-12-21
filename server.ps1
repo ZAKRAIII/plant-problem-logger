@@ -113,6 +113,7 @@ function Get-MimeType {
         ".css"  { return "text/css; charset=utf-8" }
         ".js"   { return "application/javascript; charset=utf-8" }
         ".json" { return "application/json; charset=utf-8" }
+        ".docx" { return "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
         ".svg"  { return "image/svg+xml" }
         ".png"  { return "image/png" }
         ".jpg"  { return "image/jpeg" }
