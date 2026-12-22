@@ -1875,7 +1875,7 @@ function renderLogsTable() {
 $("refreshTimbanganBtn")?.addEventListener("click", () => loadTimbanganData(true));
 
 async function loadTimbanganData(forceRefresh = false) {
-  if (!isAdmin()) return;
+  if (!isAdmin() && !hasPermit("manage_timbangan")) return;
   const btn = $("refreshTimbanganBtn");
   const updEl = $("timbanganUpdatedAt");
   const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
@@ -4758,7 +4758,7 @@ window.deleteProdSession = async function (id) {
 // SCADA OUTPUT BALL (GET /api/scada)
 // ============================================================
 async function loadScadaOutputBall(forceRefresh = false) {
-  if (!isAdmin()) return;
+  if (!isAdmin() && !hasPermit("view_scada")) return;
   const valEl = $("scadaOutputBall");
   const timeEl = $("scadaUpdatedAt");
   const btnEl = $("scadaRefreshBtn");
@@ -5060,7 +5060,7 @@ async function loadAppData() {
     if (canViewDashboard()) applyDashPreset("today");
     await Promise.all([loadBaleCounter(), loadProdSessions(), loadTimbanganHistory(), loadBaleTimelineEvents(false), loadGuestPermissions()]);
     applyRoleUI();
-    if (isAdmin()) loadTimbanganData(false);
+    if (isAdmin() || hasPermit("manage_timbangan")) loadTimbanganData(false);
     renderScadaAutoBaleBtn();
     loadScadaOutputBall(false);
     window.ensureLabSheetsLoaded?.(false);
