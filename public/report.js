@@ -125,9 +125,12 @@
         { key: "est_rdf_ton", label: "11. Estimasi produksi RDF (ton)", type: "number", step: "0.01" },
         { key: "est_residu_ton", label: "12. Estimasi residu (ton)", type: "number", step: "0.01" },
         { key: "moisture_pct", label: "13. Moisture RDF (%)", type: "text", placeholder: "- %" },
-        { key: "temp_t1", label: "14a. Suhu Tertinggi T1 (°C)", type: "number", step: "0.1" },
-        { key: "temp_t2", label: "14b. Suhu Tertinggi T2 (°C)", type: "number", step: "0.1" },
-        { key: "temp_t3", label: "14c. Suhu Tertinggi T3 (°C)", type: "number", step: "0.1" },
+        { key: "temp_f1_t1", label: "14a. Furnace 1 — T1 (°C)", type: "number", step: "0.1" },
+        { key: "temp_f1_t2", label: "14b. Furnace 1 — T2 (°C)", type: "number", step: "0.1" },
+        { key: "temp_f1_t3", label: "14c. Furnace 1 — T3 (°C)", type: "number", step: "0.1" },
+        { key: "temp_f2_t1", label: "14d. Furnace 2 — T1 (°C)", type: "number", step: "0.1" },
+        { key: "temp_f2_t2", label: "14e. Furnace 2 — T2 (°C)", type: "number", step: "0.1" },
+        { key: "temp_f2_t3", label: "14f. Furnace 2 — T3 (°C)", type: "number", step: "0.1" },
         { key: "gangguan_utama", label: "15. Gangguan utama", type: "text", placeholder: "-" },
         { key: "kondisi_akhir", label: "16. Kondisi akhir", type: "text", placeholder: "Selesai / -" },
       ];
@@ -330,6 +333,8 @@
       const kondisiAkhir = lineLogs.length === 0 ? (baleLine > 0 || jamAktual > 0 ? "Selesai" : "-") : (hasOpen ? "On Progress" : "Selesai");
 
       const peak = reportState.peaks[ln] || { maxTt1: 0, maxTt2: 0, maxTt3: 0 };
+      const pf1 = peak.f1 || { maxTt1: peak.maxTt1 || 0, maxTt2: peak.maxTt2 || 0, maxTt3: peak.maxTt3 || 0 };
+      const pf2 = peak.f2 || { maxTt1: 0, maxTt2: 0, maxTt3: 0 };
 
       lineData[ln] = {
         waktu_tersedia: shiftFilter === "all" ? "16 jam (2 Shift)" : "8 jam (1 Shift)",
@@ -343,9 +348,12 @@
         est_rdf_ton: rdfTonLine,
         est_residu_ton: 0,
         moisture_pct: "",
-        temp_t1: peak.maxTt1 || 0,
-        temp_t2: peak.maxTt2 || 0,
-        temp_t3: peak.maxTt3 || 0,
+        temp_f1_t1: pf1.maxTt1 || 0,
+        temp_f1_t2: pf1.maxTt2 || 0,
+        temp_f1_t3: pf1.maxTt3 || 0,
+        temp_f2_t1: pf2.maxTt1 || 0,
+        temp_f2_t2: pf2.maxTt2 || 0,
+        temp_f2_t3: pf2.maxTt3 || 0,
         gangguan_utama: gangguanRingkas,
         kondisi_akhir: kondisiAkhir,
         g_peralatan: peralatan,
@@ -397,11 +405,18 @@
     let stokGudangTon = 0;
     const gCal = (state.bunkerCalibrations || []).find((c) => String(c.line) === "GUDANG_RDF" && c.tanggal <= tgl);
     if (gCal) {
-      const prodSinceKg = (state.baleHistory || [])
-        .filter((r) => r.tanggal >= gCal.tanggal && r.tanggal <= tgl)
+      const calTs = gCal.created_at ? new Date(gCal.created_at).getTime() : 0;
+      const prodAfterDayKg = (state.baleHistory || [])
+        .filter((r) => r.tanggal > gCal.tanggal && r.tanggal <= tgl)
         .reduce((s, r) => s + (Number(r.total_bale) || 0), 0) * 800;
+      const prodSameDayAfterCalKg = calTs > 0
+        ? (state.baleTimelineEvents || [])
+            .filter((ev) => ev && ev.ts > calTs && typeof getLocalDateStr === "function" && getLocalDateStr(new Date(ev.ts)) === gCal.tanggal && gCal.tanggal <= tgl)
+            .reduce((s, ev) => s + (Number(ev.delta) || 0), 0) * 800
+        : 0;
+      const prodSinceKg = prodAfterDayKg + prodSameDayAfterCalKg;
       const outSinceKg = (state.timbanganHistory || [])
-        .filter((r) => String(r.line) === "ALL" && r.tanggal >= gCal.tanggal && r.tanggal <= tgl)
+        .filter((r) => String(r.line) === "ALL" && r.tanggal > gCal.tanggal && r.tanggal <= tgl)
         .reduce((s, r) => s + (Number(r.rdf_out_kg) || 0), 0);
       const saldoKg = Math.max(0, (Number(gCal.stok_awal_kg) || 0) + prodSinceKg - outSinceKg);
       stokGudangTon = Number((saldoKg / 1000).toFixed(1));
@@ -869,9 +884,12 @@
         est_rdf_ton: Number(el(`rptL${ln}_est_rdf_ton`)?.value) || 0,
         est_residu_ton: Number(el(`rptL${ln}_est_residu_ton`)?.value) || 0,
         moisture_pct: el(`rptL${ln}_moisture_pct`)?.value || "",
-        temp_t1: Number(el(`rptL${ln}_temp_t1`)?.value) || 0,
-        temp_t2: Number(el(`rptL${ln}_temp_t2`)?.value) || 0,
-        temp_t3: Number(el(`rptL${ln}_temp_t3`)?.value) || 0,
+        temp_f1_t1: Number(el(`rptL${ln}_temp_f1_t1`)?.value) || 0,
+        temp_f1_t2: Number(el(`rptL${ln}_temp_f1_t2`)?.value) || 0,
+        temp_f1_t3: Number(el(`rptL${ln}_temp_f1_t3`)?.value) || 0,
+        temp_f2_t1: Number(el(`rptL${ln}_temp_f2_t1`)?.value) || 0,
+        temp_f2_t2: Number(el(`rptL${ln}_temp_f2_t2`)?.value) || 0,
+        temp_f2_t3: Number(el(`rptL${ln}_temp_f2_t3`)?.value) || 0,
         gangguan_utama: el(`rptL${ln}_gangguan_utama`)?.value || "-",
         kondisi_akhir: el(`rptL${ln}_kondisi_akhir`)?.value || "-",
         g_peralatan: el(`rptL${ln}_g_peralatan`)?.value || "-",
@@ -1117,11 +1135,11 @@
         setCellText(xmlDoc, tbls[3], 11, col, fmtValUnit(L.est_rdf_ton, "ton", "-"));
         setCellText(xmlDoc, tbls[3], 12, col, fmtValUnit(L.est_residu_ton, "ton", "-"));
         setCellText(xmlDoc, tbls[3], 13, col, L.moisture_pct ? `${L.moisture_pct} %` : "-");
-        setCellText(xmlDoc, tbls[3], 14, col, [
-          `T1 = ${L.temp_t1 > 0 ? L.temp_t1 : "-"} °C`,
-          `T2 = ${L.temp_t2 > 0 ? L.temp_t2 : "-"} °C`,
-          `T3 = ${L.temp_t3 > 0 ? L.temp_t3 : "-"} °C`,
-        ]);
+        const hasTemp = L.temp_f1_t1 > 0 || L.temp_f1_t2 > 0 || L.temp_f1_t3 > 0 || L.temp_f2_t1 > 0 || L.temp_f2_t2 > 0 || L.temp_f2_t3 > 0;
+        setCellText(xmlDoc, tbls[3], 14, col, hasTemp ? [
+          `F1: T1=${L.temp_f1_t1 || "-"}°C | T2=${L.temp_f1_t2 || "-"}°C | T3=${L.temp_f1_t3 || "-"}°C`,
+          `F2: T1=${L.temp_f2_t1 || "-"}°C | T2=${L.temp_f2_t2 || "-"}°C | T3=${L.temp_f2_t3 || "-"}°C`,
+        ] : "-");
         setCellText(xmlDoc, tbls[3], 15, col, L.gangguan_utama || "-");
         setCellText(xmlDoc, tbls[3], 16, col, L.kondisi_akhir || "-");
       });

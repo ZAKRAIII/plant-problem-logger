@@ -851,13 +851,37 @@ async function updateDailyPeakTelemetry(prodDate, telsByLine) {
   const changedRows = [];
   for (const ln of ["1", "2", "3"]) {
     const tel = telsByLine[ln] || {};
-    const prev = dailyPeaks[prodDate][ln] || { maxTt1: 0, maxTt2: 0, maxTt3: 0, updatedAt: null };
+    const prev = dailyPeaks[prodDate][ln] || {
+      maxTt1: 0, maxTt2: 0, maxTt3: 0,
+      f1: { maxTt1: 0, maxTt2: 0, maxTt3: 0 },
+      f2: { maxTt1: 0, maxTt2: 0, maxTt3: 0 },
+      updatedAt: null,
+    };
+    const prevF1 = prev.f1 || { maxTt1: 0, maxTt2: 0, maxTt3: 0 };
+    const prevF2 = prev.f2 || { maxTt1: 0, maxTt2: 0, maxTt3: 0 };
+    const curF1 = tel.f1 || { tt1: 0, tt2: 0, tt3: 0 };
+    const curF2 = tel.f2 || { tt1: 0, tt2: 0, tt3: 0 };
+
     const nextTt1 = Math.max(Number(prev.maxTt1) || 0, Number(tel.maxTt1) || 0);
     const nextTt2 = Math.max(Number(prev.maxTt2) || 0, Number(tel.maxTt2) || 0);
     const nextTt3 = Math.max(Number(prev.maxTt3) || 0, Number(tel.maxTt3) || 0);
-    if (nextTt1 > (Number(prev.maxTt1) || 0) || nextTt2 > (Number(prev.maxTt2) || 0) || nextTt3 > (Number(prev.maxTt3) || 0)) {
+    const nextF1 = {
+      maxTt1: Math.max(Number(prevF1.maxTt1) || 0, Number(curF1.tt1) || 0),
+      maxTt2: Math.max(Number(prevF1.maxTt2) || 0, Number(curF1.tt2) || 0),
+      maxTt3: Math.max(Number(prevF1.maxTt3) || 0, Number(curF1.tt3) || 0),
+    };
+    const nextF2 = {
+      maxTt1: Math.max(Number(prevF2.maxTt1) || 0, Number(curF2.tt1) || 0),
+      maxTt2: Math.max(Number(prevF2.maxTt2) || 0, Number(curF2.tt2) || 0),
+      maxTt3: Math.max(Number(prevF2.maxTt3) || 0, Number(curF2.tt3) || 0),
+    };
+    const changed =
+      nextTt1 > (Number(prev.maxTt1) || 0) || nextTt2 > (Number(prev.maxTt2) || 0) || nextTt3 > (Number(prev.maxTt3) || 0) ||
+      nextF1.maxTt1 > (Number(prevF1.maxTt1) || 0) || nextF1.maxTt2 > (Number(prevF1.maxTt2) || 0) || nextF1.maxTt3 > (Number(prevF1.maxTt3) || 0) ||
+      nextF2.maxTt1 > (Number(prevF2.maxTt1) || 0) || nextF2.maxTt2 > (Number(prevF2.maxTt2) || 0) || nextF2.maxTt3 > (Number(prevF2.maxTt3) || 0);
+    if (changed) {
       const nowIso = new Date().toISOString();
-      dailyPeaks[prodDate][ln] = { maxTt1: nextTt1, maxTt2: nextTt2, maxTt3: nextTt3, updatedAt: nowIso };
+      dailyPeaks[prodDate][ln] = { maxTt1: nextTt1, maxTt2: nextTt2, maxTt3: nextTt3, f1: nextF1, f2: nextF2, updatedAt: nowIso };
       changedRows.push({
         tanggal: prodDate,
         line: ln,
@@ -1008,8 +1032,10 @@ async function scrapeOutputBall() {
         const maxTt1 = tt1Matches.length > 0 ? Math.max(...tt1Matches) : 0;
         const maxTt2 = tt2Matches.length > 0 ? Math.max(...tt2Matches) : 0;
         const maxTt3 = tt3Matches.length > 0 ? Math.max(...tt3Matches) : 0;
+        const f1 = { tt1: tt1Matches[0] || 0, tt2: tt2Matches[0] || 0, tt3: tt3Matches[0] || 0 };
+        const f2 = { tt1: tt1Matches[1] || 0, tt2: tt2Matches[1] || 0, tt3: tt3Matches[1] || 0 };
         const damperOn = /RD[12]\s+Damper\s+ON/i.test(bodyText);
-        return { outputBall, maxTt1, maxTt2, maxTt3, damperOn };
+        return { outputBall, maxTt1, maxTt2, maxTt3, f1, f2, damperOn };
       });
     };
 

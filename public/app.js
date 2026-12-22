@@ -2006,11 +2006,18 @@ function renderDashTimbangan() {
     const gudangCal = (state.bunkerCalibrations || []).find((c) => String(c.line) === "GUDANG_RDF" && c.tanggal <= refEnd);
     let gudangSaldoHtml = `<span class="muted" style="font-size:12px;">Belum ada patokan awal</span>`;
     if (gudangCal) {
-      const prodSinceKg = (state.baleHistory || [])
-        .filter((r) => r.tanggal >= gudangCal.tanggal && r.tanggal <= refEnd)
+      const calTs = gudangCal.created_at ? new Date(gudangCal.created_at).getTime() : 0;
+      const prodAfterDayKg = (state.baleHistory || [])
+        .filter((r) => r.tanggal > gudangCal.tanggal && r.tanggal <= refEnd)
         .reduce((s, r) => s + (Number(r.total_bale) || 0), 0) * 800;
+      const prodSameDayAfterCalKg = calTs > 0
+        ? (state.baleTimelineEvents || [])
+            .filter((ev) => ev && ev.ts > calTs && getLocalDateStr(new Date(ev.ts)) === gudangCal.tanggal && gudangCal.tanggal <= refEnd)
+            .reduce((s, ev) => s + (Number(ev.delta) || 0), 0) * 800
+        : 0;
+      const prodSinceKg = prodAfterDayKg + prodSameDayAfterCalKg;
       const outSinceKg = (state.timbanganHistory || [])
-        .filter((r) => String(r.line) === "ALL" && r.tanggal >= gudangCal.tanggal && r.tanggal <= refEnd)
+        .filter((r) => String(r.line) === "ALL" && r.tanggal > gudangCal.tanggal && r.tanggal <= refEnd)
         .reduce((s, r) => s + (Number(r.rdf_out_kg) || 0), 0);
       const gudangSaldoKg = Math.max(0, (Number(gudangCal.stok_awal_kg) || 0) + prodSinceKg - outSinceKg);
       const gudangSaldoTon = (gudangSaldoKg / 1000).toFixed(1);
@@ -2068,8 +2075,46 @@ function renderDashTimbangan() {
           <div class="muted" style="font-size:11px;">Rasio Penyerapan Kirim (Off-take)</div>
           <div style="font-size:16px;font-weight:700;color:#2563eb;">${offtakePct} <span class="muted" style="font-size:11px;font-weight:400;">(${rdfOutTon}T kirim / ${actRdfTon}T prod)</span></div>
         </div>
+        <div style="width:100%;height:180px;margin-top:6px;"><canvas id="chartGudangBale"></canvas></div>
       </div>
     `;
+
+    if (typeof Chart !== "undefined" && $("chartGudangBale")) {
+      if (dashChartInstances.gudangBale) {
+        dashChartInstances.gudangBale.destroy();
+        delete dashChartInstances.gudangBale;
+      }
+      const dateSet = new Set();
+      const prodByDate = new Map();
+      const outByDate = new Map();
+      for (const r of baleFiltered) {
+        if (!r.tanggal) continue;
+        dateSet.add(r.tanggal);
+        prodByDate.set(r.tanggal, (prodByDate.get(r.tanggal) || 0) + (Number(r.total_bale) || 0));
+      }
+      for (const r of allSummaryRows) {
+        if (!r.tanggal) continue;
+        dateSet.add(r.tanggal);
+        outByDate.set(r.tanggal, (outByDate.get(r.tanggal) || 0) + Math.round((Number(r.rdf_out_kg) || 0) / 800));
+      }
+      const labels = Array.from(dateSet).sort();
+      dashChartInstances.gudangBale = new Chart($("chartGudangBale"), {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Bale Produksi", data: labels.map((d) => prodByDate.get(d) || 0), backgroundColor: "#10b981", borderRadius: 4 },
+            { label: "Bale Terkirim (Est. 800kg)", data: labels.map((d) => outByDate.get(d) || 0), backgroundColor: "#2563eb", borderRadius: 4 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "top", labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: { y: { beginAtZero: true } },
+        },
+      });
+    }
   }
 
   const targetLines = lineFilter !== "all" && ["1", "2", "3"].includes(lineFilter) ? [lineFilter] : ["1", "2", "3"];
