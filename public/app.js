@@ -19,6 +19,7 @@ const state = {
   prodSessions: [],
   timbanganHistory: [],
   bunkerCalibrations: [],
+  damagedBales: [],
   labQuality: [],
   baleComposition: [],
   logsPage: 1,
@@ -172,13 +173,25 @@ function loadSession() {
 }
 
 const USER_PERMITS = [
+  { key: "view_dashboard", label: "Dashboard" },
+  { key: "view_dash_laporan", label: "Dashboard Laporan" },
+  { key: "view_kpi_cards", label: "KPI" },
+  { key: "view_bale_counter", label: "Bale RDF" },
+  { key: "view_prod_time", label: "Waktu Produksi" },
+  { key: "view_category_bars", label: "Kategori" },
+  { key: "view_logs_table", label: "Log Problem" },
+  { key: "view_bale_timeline", label: "Gantt Bale" },
+  { key: "view_dash_report", label: "Rekap Dash" },
+  { key: "view_dash_charts", label: "Chart Dash" },
+  { key: "view_wa_report", label: "Report WA" },
+  { key: "export_data", label: "Export CSV" },
+  { key: "view_add_kendala_btn", label: "+ Kendala" },
   { key: "view_scada", label: "SCADA" },
   { key: "manage_timbangan", label: "Timbangan" },
   { key: "manage_reports", label: "Laporan Harian" },
   { key: "manage_equip", label: "Equipment" },
   { key: "edit_all_logs", label: "Edit Semua" },
   { key: "delete_logs", label: "Hapus Log" },
-  { key: "export_data", label: "Export CSV" },
 ];
 
 const DEFAULT_GUEST_PERMS = {
@@ -198,9 +211,22 @@ const DEFAULT_GUEST_PERMS = {
 };
 
 function hasGuestPermit(key) {
-  if (!isGuest()) return true;
-  const gp = state.guestPermissions || DEFAULT_GUEST_PERMS;
-  return gp[key] !== false;
+  const u = state.currentUser;
+  if (!u) return false;
+  if (u.role === "admin") return true;
+  if (u.role === "guest") {
+    const gp = state.guestPermissions || DEFAULT_GUEST_PERMS;
+    return gp[key] !== false;
+  }
+  const p = u.permissions && typeof u.permissions === "object" ? u.permissions : {};
+  if (u.role === "pimpinan") {
+    if (key === "view_export_csv") return Boolean(p.export_data || p.view_export_csv);
+    return Boolean(p[key]);
+  }
+  // teknisi: jika key view_* pernah disimpan eksplisit, ikuti; jika belum, default tampil
+  if (key === "view_export_csv") return ("export_data" in p) ? Boolean(p.export_data) : true;
+  if (key in p) return Boolean(p[key]);
+  return true;
 }
 
 async function loadGuestPermissions() {
@@ -321,7 +347,7 @@ async function performLogin(username, password) {
 function applyRoleUI() {
   const role = state.currentUser?.role || "";
   const isAdminUser = role === "admin";
-  const isGuestUser = role === "guest";
+  const isGuestUser = role === "guest" || role === "pimpinan";
   const isAuthUser = role === "admin" || role === "teknisi";
 
   document.querySelectorAll(".admin-only").forEach((el) => {
@@ -350,9 +376,9 @@ function applyRoleUI() {
     $("scadaOutputBall").closest(".card").classList.toggle("hidden", !(isAdminUser || hasPermit("view_scada")));
   }
   if ($("exportCsvBtn")) {
-    $("exportCsvBtn").classList.toggle("hidden", isGuestUser && !hasGuestPermit("view_export_csv"));
+    $("exportCsvBtn").classList.toggle("hidden", !isAdminUser && !hasGuestPermit("view_export_csv"));
   }
-  if (isGuestUser) {
+  if (!isAdminUser) {
     const canDash = hasGuestPermit("view_dashboard");
     const dashTabBtn = document.querySelector('.tab-btn[data-tab="dashboardTab"]');
     if (dashTabBtn) dashTabBtn.classList.toggle("hidden", !canDash);
@@ -396,7 +422,7 @@ function applyRoleUI() {
       $("dashExportCsvBtn").classList.toggle("hidden", !hasGuestPermit("view_export_csv"));
     }
     if ($("guestAddProblemBtn")) {
-      $("guestAddProblemBtn").classList.toggle("hidden", !hasGuestPermit("view_add_kendala_btn"));
+      $("guestAddProblemBtn").classList.toggle("hidden", !isGuestUser || !hasGuestPermit("view_add_kendala_btn"));
     }
   }
 
@@ -406,12 +432,12 @@ function applyRoleUI() {
   const logoutBtn = $("logoutBtn");
   if (nameEl) nameEl.textContent = state.currentUser ? state.currentUser.full_name : "-";
   if (roleEl) {
-    const roleLabel = isAdminUser ? "Admin" : isGuestUser ? "Guest" : role === "teknisi" ? "Teknisi" : "";
+    const roleLabel = isAdminUser ? "Admin" : role === "pimpinan" ? "Pimpinan" : role === "guest" ? "Guest" : role === "teknisi" ? "Teknisi" : "";
     roleEl.textContent = roleLabel;
     roleEl.className = "role-badge role-" + role;
   }
   if (logoutBtn) {
-    logoutBtn.textContent = isGuestUser ? "Login" : "Logout";
+    logoutBtn.textContent = role === "guest" ? "Login" : "Logout";
   }
 }
 
@@ -2019,13 +2045,23 @@ function renderDashTimbangan() {
       const outSinceKg = (state.timbanganHistory || [])
         .filter((r) => String(r.line) === "ALL" && r.tanggal > gudangCal.tanggal && r.tanggal <= refEnd)
         .reduce((s, r) => s + (Number(r.rdf_out_kg) || 0), 0);
-      const gudangSaldoKg = Math.max(0, (Number(gudangCal.stok_awal_kg) || 0) + prodSinceKg - outSinceKg);
+      const dmgSinceKg = (state.damagedBales || [])
+        .filter((d) => {
+          if (d.tanggal > gudangCal.tanggal && d.tanggal <= refEnd) return true;
+          if (d.tanggal === gudangCal.tanggal && d.tanggal <= refEnd) {
+            const dTs = d.created_at ? new Date(d.created_at).getTime() : 0;
+            return calTs > 0 && dTs > calTs;
+          }
+          return false;
+        })
+        .reduce((s, d) => s + (Number(d.berat_kg) || 0), 0);
+      const gudangSaldoKg = Math.max(0, (Number(gudangCal.stok_awal_kg) || 0) + prodSinceKg - outSinceKg - dmgSinceKg);
       const gudangSaldoTon = (gudangSaldoKg / 1000).toFixed(1);
       const gudangSaldoBales = Math.round(gudangSaldoKg / 800);
       gudangSaldoHtml = `<strong style="font-size:16px;color:#0f172a;">${gudangSaldoTon} Ton</strong> <span class="muted" style="font-size:11px;">(~${gudangSaldoBales} Bale • sejak ${escapeHtml(gudangCal.tanggal)})</span>`;
     }
     const gudangCalBtnHtml = isAdmin()
-      ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openGudangCalModal()" style="padding:3px 8px;font-size:11px;">📍 ${gudangCal ? "Update Patokan" : "Set Patokan Gudang"}</button>`
+      ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openGudangCalModal()" style="padding:3px 8px;font-size:11px;">📍 ${gudangCal ? "Update Patokan" : "Set Patokan Gudang"}</button> <button type="button" class="btn btn-ghost btn-sm" onclick="openDamagedBaleModal()" style="padding:3px 8px;font-size:11px;">⚠️ + Bale Rusak</button>`
       : "";
 
     stripEl.innerHTML = `
@@ -2149,7 +2185,13 @@ function renderDashTimbangan() {
         .filter((r) => String(r.line || "1") === ln && r.tanggal >= cal.tanggal && r.tanggal <= refEnd)
         .reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
       const procSince = Math.round((baleSince * 800) / 0.675);
-      const saldoKg = Math.max(0, (Number(cal.stok_awal_kg) || 0) + inSince - procSince);
+      const dmgAddKg = (state.damagedBales || []).reduce((sum, d) => {
+        if (!d.tanggal || d.tanggal < cal.tanggal || d.tanggal > refEnd) return sum;
+        const linesArr = String(d.active_lines || "").split(",").map((x) => x.trim()).filter(Boolean);
+        if (!linesArr.includes(ln) || linesArr.length === 0) return sum;
+        return sum + ((Number(d.berat_kg) || 0) / linesArr.length);
+      }, 0);
+      const saldoKg = Math.max(0, (Number(cal.stok_awal_kg) || 0) + inSince + dmgAddKg - procSince);
       saldoStr = `<strong>${(saldoKg / 1000).toFixed(1)} Ton</strong><div class="muted" style="font-size:10px;">sejak ${escapeHtml(cal.tanggal)}</div>`;
     }
 
@@ -2984,7 +3026,7 @@ function isAdmin() {
 }
 
 function isGuest() {
-  return state.currentUser && state.currentUser.role === "guest";
+  return state.currentUser && (state.currentUser.role === "guest" || state.currentUser.role === "pimpinan");
 }
 
 function canViewDashboard() {
@@ -3699,7 +3741,9 @@ function renderUserTable() {
   tbody.innerHTML = state.users.map((u) => {
     const roleBadge = u.role === "admin"
       ? `<span class="badge badge-critical">Admin</span>`
-      : `<span class="badge badge-cat">Teknisi</span>`;
+      : u.role === "pimpinan"
+        ? `<span class="badge badge-moderate">Pimpinan</span>`
+        : `<span class="badge badge-cat">Teknisi</span>`;
     const activeBadge = u.is_active !== false
       ? `<span class="badge badge-resolved">Aktif</span>`
       : `<span class="badge badge-inactive">Non-aktif</span>`;
@@ -3709,7 +3753,9 @@ function renderUserTable() {
     } else if (u.permissions && typeof u.permissions === "object") {
       const granted = USER_PERMITS.filter((p) => u.permissions[p.key]);
       if (granted.length > 0) {
-        permitHtml = granted.map((p) => `<span class="badge badge-cat" style="margin:1px 2px;">${escapeHtml(p.label)}</span>`).join(" ");
+        const shown = granted.slice(0, 4).map((p) => `<span class="badge badge-cat" style="margin:1px 2px;">${escapeHtml(p.label)}</span>`).join(" ");
+        const extra = granted.length > 4 ? ` <span class="badge badge-inactive" style="margin:1px 2px;" title="${escapeHtml(granted.map((g) => g.label).join(", "))}">+${granted.length - 4}</span>` : "";
+        permitHtml = shown + extra;
       }
     }
     return `
@@ -3776,6 +3822,19 @@ $("guestPermSelectAllBtn")?.addEventListener("click", () => {
 $("guestPermClearAllBtn")?.addEventListener("click", () => {
   setPermitsInGroup("guestPermGroup", {});
 });
+
+$("newUserPermSelectAllBtn")?.addEventListener("click", () => {
+  const all = {};
+  USER_PERMITS.forEach((p) => { all[p.key] = true; });
+  setPermitsInGroup("newUserPermGroup", all);
+});
+$("newUserPermClearAllBtn")?.addEventListener("click", () => setPermitsInGroup("newUserPermGroup", {}));
+$("editUserPermSelectAllBtn")?.addEventListener("click", () => {
+  const all = {};
+  USER_PERMITS.forEach((p) => { all[p.key] = true; });
+  setPermitsInGroup("editUserPermGroup", all);
+});
+$("editUserPermClearAllBtn")?.addEventListener("click", () => setPermitsInGroup("editUserPermGroup", {}));
 
 $("saveGuestPermsBtn")?.addEventListener("click", async () => {
   if (!isAdmin()) { showToast("Akses ditolak."); return; }
@@ -4548,19 +4607,66 @@ async function loadTimbanganHistory() {
     return;
   }
   try {
-    const [rows, cals] = await Promise.all([
+    const [rows, cals, dmgs] = await Promise.all([
       supabaseFetchAll("timbangan_daily_summary?select=*&order=tanggal.desc,line.asc", 5000),
       supabaseRest("bunker_calibrations?select=*&order=tanggal.desc").catch(() => []),
+      supabaseRest("damaged_bales?select=*&order=tanggal.desc,id.desc").catch(() => []),
     ]);
     state.timbanganHistory = rows || [];
     state.bunkerCalibrations = cals || [];
+    state.damagedBales = dmgs || [];
   } catch (err) {
     console.warn("Timbangan history load (tabel belum dibuat?):", err.message);
     state.timbanganHistory = [];
     state.bunkerCalibrations = [];
+    state.damagedBales = [];
   }
   if (canViewDashboard()) renderDashTimbangan();
 }
+
+window.openDamagedBaleModal = function openDamagedBaleModal() {
+  if (!isAdmin()) return;
+  if ($("dbTanggal")) $("dbTanggal").value = getLocalDateStr();
+  if ($("dbJumlahBale")) $("dbJumlahBale").value = "1";
+  if ($("dbTonPreview")) $("dbTonPreview").textContent = "= 0.8 Ton (800 kg/bale)";
+  if ($("dbCatatan")) $("dbCatatan").value = "";
+  $("damagedBaleModal")?.classList.remove("hidden");
+};
+function closeDamagedBaleModal() { $("damagedBaleModal")?.classList.add("hidden"); }
+$("closeDamagedBaleBtn")?.addEventListener("click", closeDamagedBaleModal);
+$("cancelDamagedBaleBtn")?.addEventListener("click", closeDamagedBaleModal);
+$("dbJumlahBale")?.addEventListener("input", () => {
+  const n = Number($("dbJumlahBale").value) || 0;
+  if ($("dbTonPreview")) $("dbTonPreview").textContent = `= ${(n * 0.8).toFixed(1)} Ton (${n * 800} kg)`;
+});
+$("damagedBaleForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!isAdmin()) return;
+  const tanggal = $("dbTanggal").value;
+  const jumlah_bale = Math.max(1, Math.round(Number($("dbJumlahBale").value) || 0));
+  const berat_kg = jumlah_bale * 800;
+  const activeArr = Array.from(document.querySelectorAll('#dbActiveLinesGroup input[type="checkbox"]:checked')).map((cb) => cb.value);
+  if (activeArr.length === 0) {
+    showToast("Pilih minimal 1 bunker aktif.");
+    return;
+  }
+  const active_lines = activeArr.join(",");
+  const catatan = $("dbCatatan").value.trim();
+  const created_by = state.currentUser?.full_name || state.currentUser?.username || "";
+  try {
+    const rows = await supabaseRest("damaged_bales", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ tanggal, jumlah_bale, berat_kg, active_lines, catatan, created_by }),
+    });
+    if (rows && rows[0]) state.damagedBales.unshift(rows[0]);
+    closeDamagedBaleModal();
+    renderDashTimbangan();
+    showToast(`${jumlah_bale} Bale rusak dicatat & dibagi rata ke Bunker Line ${active_lines}`);
+  } catch (err) {
+    showToast("Gagal menyimpan bale rusak (pastikan sql/14_damaged_bales_schema.sql sudah dijalankan): " + err.message);
+  }
+});
 
 $("openBunkerCalBtn")?.addEventListener("click", () => {
   if (!isAdmin()) return;
