@@ -178,7 +178,7 @@ function recordBaleIncrements(lines, now = Date.now()) {
 
   for (const [ln, raw] of [["1", lines.line1], ["2", lines.line2], ["3", lines.line3]]) {
     const cur = Number(raw);
-    if (!Number.isFinite(cur) || cur < 0) continue;
+    if (!Number.isFinite(cur) || cur < 0 || !Number.isInteger(cur)) continue;
 
     if (confirmedEventBase[ln] === null) {
       confirmedEventBase[ln] = cur;
@@ -188,16 +188,16 @@ function recordBaleIncrements(lines, now = Date.now()) {
     const base = confirmedEventBase[ln];
     if (cur > base) {
       resetEventStreak[ln] = 0;
-      if (cur - base > 10) {
-        pendingEventCand[ln] = null;
-        continue;
-      }
       if (!pendingEventCand[ln]) {
         pendingEventCand[ln] = { val: cur, ts: now };
         continue;
       }
       const confirmedVal = Math.min(cur, pendingEventCand[ln].val);
       if (confirmedVal > base) {
+        if (confirmedVal - base > 10 && Math.abs(cur - pendingEventCand[ln].val) > 2) {
+          pendingEventCand[ln] = { val: cur, ts: now };
+          continue;
+        }
         const ev = normalizeBaleEvent({
           ts: now,
           line: ln,
@@ -595,7 +595,7 @@ async function ensureScadaPage() {
 
 function getProductionDateStr(now = new Date()) {
   const d = new Date(now);
-  if (d.getHours() < 8) d.setDate(d.getDate() - 1);
+  if (d.getHours() < 7) d.setDate(d.getDate() - 1);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -756,12 +756,6 @@ async function syncScadaBaleToSupabase(scadaData) {
 
       const shiftBaleVal = Math.max(0, scadaVal - prevShiftsTotal);
 
-      if (shiftBaleVal - curVal > 10) {
-        console.warn(`[SCADA] Spike ditolak untuk Line ${ln} (${curShift}): ${curVal} -> ${shiftBaleVal} (naik > 10)`);
-        pendingBaleConfirm[ln] = null;
-        continue;
-      }
-
       if (shiftBaleVal <= curVal) {
         pendingBaleConfirm[ln] = null;
         continue;
@@ -775,6 +769,10 @@ async function syncScadaBaleToSupabase(scadaData) {
         continue;
       }
       const confirmedVal = Math.min(shiftBaleVal, cand.val);
+      if (confirmedVal - curVal > 10 && Math.abs(shiftBaleVal - cand.val) > 2) {
+        pendingBaleConfirm[ln] = { val: shiftBaleVal, date: todayStr, shift: curShift };
+        continue;
+      }
       pendingBaleConfirm[ln] = null;
 
       if (confirmedVal > curVal) {
