@@ -726,7 +726,7 @@ async function autoSyncProdSessionToSupabase(ln, prevSt, nextSt) {
 
 const pendingBaleConfirm = { "1": null, "2": null, "3": null };
 
-async function syncScadaBaleToSupabase(scadaData) {
+async function syncScadaBaleToSupabase(scadaData, confirmedEvents = []) {
   if (!SUPABASE_CFG.url || !SUPABASE_CFG.key || !scadaData || !scadaData.lines) {
     return false;
   }
@@ -735,74 +735,59 @@ async function syncScadaBaleToSupabase(scadaData) {
   if (isGlitch) return false;
 
   const todayStr = getProductionDateStr();
-  const curShift = getCurrentShift();
 
   try {
     const todayRows = (await supabaseServerRest(`bale_daily_counters?tanggal=eq.${todayStr}&select=*`)) || [];
-    const linePairs = [["1", line1], ["2", line2], ["3", line3]];
 
-    for (const [ln, rawVal] of linePairs) {
+    // Delta-based sync: hanya tambahkan selisih (delta) dari event terkonfirmasi.
+    // Tidak pernah menyalin angka absolut scadaVal agar angka kemarin yang belum
+    // direset web SCADA (misal saat libur / maintenance) tidak mencemari hari baru.
+    for (const ev of (Array.isArray(confirmedEvents) ? confirmedEvents : [])) {
+      const ln = String(ev.line || "1");
       if (!autoBaleConfig[ln]) continue;
-      const scadaVal = Number(rawVal);
-      if (!Number.isFinite(scadaVal) || scadaVal <= 0) continue;
+      const delta = Number(ev.delta) || 0;
+      if (!Number.isInteger(delta) || delta <= 0) continue;
 
-      const existing = todayRows.find(
-        (r) => String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
+      const evDate = ev.prodDate || todayStr;
+      const evShift = ev.shift || getCurrentShift();
+
+      const existingRows = evDate === todayStr
+        ? todayRows
+        : (await supabaseServerRest(`bale_daily_counters?tanggal=eq.${evDate}&select=*`)) || [];
+      const existing = existingRows.find(
+        (r) => String(r.line || "1") === ln && String(r.shift || "Shift 1") === evShift
       );
       const curVal = existing ? Number(existing.total_bale) || 0 : 0;
-      const prevShiftsTotal = todayRows
-        .filter((r) => String(r.line || "1") === ln && String(r.shift || "Shift 1") !== curShift)
-        .reduce((sum, r) => sum + (Number(r.total_bale) || 0), 0);
+      const nextVal = curVal + delta;
 
-      const shiftBaleVal = Math.max(0, scadaVal - prevShiftsTotal);
-
-      if (shiftBaleVal <= curVal) {
-        pendingBaleConfirm[ln] = null;
-        continue;
-      }
-
-      // Wajib 2x polling berturut-turut melihat kenaikan sebelum simpan ke DB
-      const cand = pendingBaleConfirm[ln];
-      if (!cand || cand.date !== todayStr || cand.shift !== curShift) {
-        pendingBaleConfirm[ln] = { val: shiftBaleVal, date: todayStr, shift: curShift };
-        console.log(`[SCADA] Menunggu konfirmasi 2x untuk Line ${ln} (${curShift}): ${curVal} -> ${shiftBaleVal}`);
-        continue;
-      }
-      const confirmedVal = Math.min(shiftBaleVal, cand.val);
-      if (confirmedVal - curVal > 10 && Math.abs(shiftBaleVal - cand.val) > 2) {
-        pendingBaleConfirm[ln] = { val: shiftBaleVal, date: todayStr, shift: curShift };
-        continue;
-      }
-      pendingBaleConfirm[ln] = null;
-
-      if (confirmedVal > curVal) {
-        const savedRows = await supabaseServerRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
-          method: "POST",
-          headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-          body: JSON.stringify({
-            tanggal: todayStr,
-            line: ln,
-            shift: curShift,
-            total_bale: confirmedVal,
-            updated_at: new Date().toISOString(),
-            updated_by: "SCADA Auto",
-          }),
-        });
-        const saved = savedRows && savedRows[0] ? savedRows[0] : {
-          tanggal: todayStr,
+      const savedRows = await supabaseServerRest("bale_daily_counters?on_conflict=tanggal,line,shift", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+        body: JSON.stringify({
+          tanggal: evDate,
           line: ln,
-          shift: curShift,
-          total_bale: confirmedVal,
+          shift: evShift,
+          total_bale: nextVal,
           updated_at: new Date().toISOString(),
           updated_by: "SCADA Auto",
-        };
+        }),
+      });
+      const saved = savedRows && savedRows[0] ? savedRows[0] : {
+        tanggal: evDate,
+        line: ln,
+        shift: evShift,
+        total_bale: nextVal,
+        updated_at: new Date().toISOString(),
+        updated_by: "SCADA Auto",
+      };
+      if (evDate === todayStr) {
         const idx = todayRows.findIndex(
-          (r) => String(r.line || "1") === ln && String(r.shift || "Shift 1") === curShift
+          (r) => String(r.line || "1") === ln && String(r.shift || "Shift 1") === evShift
         );
         if (idx !== -1) todayRows[idx] = saved;
         else todayRows.push(saved);
-        console.log(`[SCADA] Synced Bale Line ${ln} (${curShift}): ${curVal} -> ${shiftBaleVal} (SCADA total: ${scadaVal})`);
       }
+      console.log(`[SCADA] Delta-synced Bale Line ${ln} (${evDate} ${evShift}): ${curVal} + ${delta} -> ${nextVal}`);
     }
 
     latestTodayBaleRows = todayRows;
@@ -1154,7 +1139,7 @@ async function scrapeOutputBall() {
       }
     }
 
-    const serverSynced = await syncScadaBaleToSupabase(freshData);
+    const serverSynced = await syncScadaBaleToSupabase(freshData, confirmedEvents);
     return {
       ...freshData,
       serverSynced,

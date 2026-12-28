@@ -3248,7 +3248,6 @@ function calcMergedClippedDowntimeMinutes(logs, winStartMs, winEndMs) {
   const byLine = new Map();
   for (const l of (logs || [])) {
     if (!l || !l.tanggal_problem_masuk || !l.jam_problem_masuk) continue;
-    if (String(l.line || "").toLowerCase() === "residu") continue;
     const tS = l.jam_problem_masuk.length === 5 ? `${l.jam_problem_masuk}:00` : l.jam_problem_masuk;
     const sMs = new Date(`${l.tanggal_problem_masuk}T${tS}`).getTime();
     if (Number.isNaN(sMs)) continue;
@@ -3378,7 +3377,6 @@ function renderAdminDashboard() {
   ), 0);
   const allProdDtLogs = state.logs.filter((l) => {
     if (l.menghambat_produksi !== true) return false;
-    if (String(l.line || "").toLowerCase() === "residu") return false;
     if (lineFilter !== "all" && String(l.line) !== lineFilter) return false;
     if (isCal0024) {
       return calcClippedWindowMin(l.tanggal_problem_masuk, l.jam_problem_masuk, l.tanggal_problem_selesai, l.jam_problem_selesai, winStartMs, winEndMs) > 0;
@@ -3636,8 +3634,8 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
   });
 
   const totalMin = fImpact === "all"
-    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true && String(l.line || "").toLowerCase() !== "residu"))
-    : calcMergedDowntimeMinutes(rows.filter((l) => String(l.line || "").toLowerCase() !== "residu"));
+    ? calcMergedDowntimeMinutes(rows.filter((l) => l.menghambat_produksi === true))
+    : calcMergedDowntimeMinutes(rows);
 
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
@@ -5366,20 +5364,21 @@ function syncImpactToggle(prefix) {
 
   const lineStr = String(lineEl?.value || "");
   const isResidu = lineStr.toLowerCase() === "residu";
-  if (isResidu) cb.checked = false;
+  if (isResidu) cb.checked = true;
 
   const prodBtn = wrap.querySelector('[data-impact="prod"]');
   const localBtn = wrap.querySelector('[data-impact="local"]');
   if (prodBtn) {
-    prodBtn.disabled = isResidu;
-    prodBtn.classList.toggle("active", !isResidu && cb.checked);
+    prodBtn.disabled = false;
+    prodBtn.classList.toggle("active", isResidu || cb.checked);
   }
   if (localBtn) {
-    localBtn.classList.toggle("active", isResidu || !cb.checked);
+    localBtn.disabled = isResidu;
+    localBtn.classList.toggle("active", !isResidu && !cb.checked);
   }
   if (hintEl) {
     hintEl.textContent = isResidu
-      ? "Line Residu otomatis tercatat sebagai Masalah Lokal (tidak masuk downtime produksi)."
+      ? "Line Residu otomatis tercatat sebagai Hambat Produksi (mengganggu proses pembuangan residu dari equipment)."
       : PFD_CONFIG_BY_LINE[lineStr]
         ? `Otomatis disesuaikan dari topologi PFD Line ${lineStr} (tetap bisa diubah manual sesuai kondisi aktual di lapangan).`
         : "Pilih Stop Produksi hanya jika feeding/output bale terhenti.";
