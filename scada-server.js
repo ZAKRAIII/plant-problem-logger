@@ -176,13 +176,28 @@ function recordBaleIncrements(lines, now = Date.now()) {
   const cutoff = now - BALE_EVENTS_RETENTION_MS;
   const newlyAdded = [];
 
+  const todayProdDate = getProductionDateStr(new Date(now));
+
   for (const [ln, raw] of [["1", lines.line1], ["2", lines.line2], ["3", lines.line3]]) {
     const cur = Number(raw);
     if (!Number.isFinite(cur) || cur < 0 || !Number.isInteger(cur)) continue;
 
     if (confirmedEventBase[ln] === null) {
-      confirmedEventBase[ln] = cur;
-      continue;
+      let lastTodayTotal = null;
+      for (let i = baleEvents.length - 1; i >= 0; i--) {
+        const ev = baleEvents[i];
+        if (String(ev.line) === ln && ev.prodDate === todayProdDate && Number.isInteger(Number(ev.totalAfter)) && Number(ev.totalAfter) >= 0) {
+          lastTodayTotal = Number(ev.totalAfter);
+          break;
+        }
+      }
+      if (lastTodayTotal !== null && cur > lastTodayTotal) {
+        confirmedEventBase[ln] = lastTodayTotal;
+        console.log(`[SCADA] Restore baseline Line ${ln} (${todayProdDate}): ${lastTodayTotal} (SCADA saat ini: ${cur}, menunggu konfirmasi catch-up)`);
+      } else {
+        confirmedEventBase[ln] = cur;
+        continue;
+      }
     }
 
     const base = confirmedEventBase[ln];
