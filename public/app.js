@@ -221,7 +221,7 @@ function hasGuestPermit(key) {
     return gp[key] !== false;
   }
   const p = u.permissions && typeof u.permissions === "object" ? u.permissions : {};
-  if (u.role === "pimpinan") {
+  if (u.role === "pimpinan" || u.role === "leader") {
     if (key === "view_export_csv") return Boolean(p.export_data || p.view_export_csv);
     return Boolean(p[key]);
   }
@@ -447,7 +447,7 @@ function applyRoleUI() {
   const logoutBtn = $("logoutBtn");
   if (nameEl) nameEl.textContent = state.currentUser ? state.currentUser.full_name : "-";
   if (roleEl) {
-    const roleLabel = isAdminUser ? "Admin" : role === "pimpinan" ? "Pimpinan" : role === "guest" ? "Guest" : role === "teknisi" ? "Teknisi" : "";
+    const roleLabel = isAdminUser ? "Admin" : role === "pimpinan" ? "Pimpinan" : role === "leader" ? "Leader" : role === "guest" ? "Guest" : role === "teknisi" ? "Teknisi" : "";
     roleEl.textContent = roleLabel;
     roleEl.className = "role-badge role-" + role;
   }
@@ -3756,6 +3756,8 @@ function renderUserTable() {
       ? `<span class="badge badge-critical">Admin</span>`
       : u.role === "pimpinan"
         ? `<span class="badge badge-moderate">Pimpinan</span>`
+        : u.role === "leader"
+          ? `<span class="badge badge-moderate">Leader</span>`
         : `<span class="badge badge-cat">Teknisi</span>`;
     const activeBadge = u.is_active !== false
       ? `<span class="badge badge-resolved">Aktif</span>`
