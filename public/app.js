@@ -826,29 +826,114 @@ async function supabaseFetchAll(path, maxRows = 10000) {
   return all;
 }
 
+const MAX_VIDEO_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
+const MAX_IMAGE_DIM = 1280;
+const IMAGE_COMPRESS_QUALITY = 0.72;
+
+async function compressImageForUpload(file) {
+  try {
+    if (!file || !file.type || !file.type.startsWith("image/")) return file;
+    if (file.type === "image/gif" || file.type === "image/svg+xml") return file;
+    if (file.size <= 150 * 1024) return file;
+
+    let imgSource = null;
+    let width = 0;
+    let height = 0;
+    let revokeUrl = null;
+
+    if (typeof createImageBitmap === "function") {
+      try {
+        imgSource = await createImageBitmap(file);
+        width = imgSource.width;
+        height = imgSource.height;
+      } catch {
+        imgSource = null;
+      }
+    }
+
+    if (!imgSource) {
+      revokeUrl = URL.createObjectURL(file);
+      imgSource = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = revokeUrl;
+      });
+      width = imgSource.naturalWidth || imgSource.width;
+      height = imgSource.naturalHeight || imgSource.height;
+    }
+
+    if (!width || !height) {
+      if (revokeUrl) URL.revokeObjectURL(revokeUrl);
+      if (imgSource && typeof imgSource.close === "function") imgSource.close();
+      showToast(`Kompresi foto dilewati (${file.name}), mengunggah ukuran asli (${(file.size / 1024).toFixed(0)} KB).`);
+      return file;
+    }
+
+    const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(width, height));
+    const targetW = Math.max(1, Math.round(width * scale));
+    const targetH = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(imgSource, 0, 0, targetW, targetH);
+
+    if (revokeUrl) URL.revokeObjectURL(revokeUrl);
+    if (imgSource && typeof imgSource.close === "function") imgSource.close();
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", IMAGE_COMPRESS_QUALITY));
+    if (!blob || blob.size >= file.size) {
+      showToast(`Foto "${file.name}" sudah optimal / tidak diperkecil, mengunggah ukuran asli (${(file.size / 1024).toFixed(0)} KB).`);
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, "");
+    return new File([blob], `${baseName}.jpg`, {
+      type: "image/jpeg",
+      lastModified: Date.now(),
+    });
+  } catch (err) {
+    console.warn("Kompresi foto dilewati:", err?.message || err);
+    showToast(`Gagal mengompres "${file.name}", mengunggah ukuran asli (${(file.size / 1024).toFixed(0)} KB).`);
+    return file;
+  }
+}
+
 async function supabaseUpload(file) {
+  if (file && file.type && file.type.startsWith("video/") && file.size > MAX_VIDEO_UPLOAD_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    throw new Error(`Ukuran video terlalu besar (${mb} MB). Maksimal 20 MB — silakan kompres atau potong durasi video terlebih dahulu.`);
+  }
+  const uploadFile = await compressImageForUpload(file);
+  if (uploadFile !== file) {
+    console.info(
+      `[Upload] Foto dikompres: ${(file.size / 1024).toFixed(0)} KB -> ${(uploadFile.size / 1024).toFixed(0)} KB (${Math.round((1 - uploadFile.size / file.size) * 100)}% lebih hemat)`
+    );
+  }
   const { url, bucket } = getSupabaseCfg();
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const safeName = uploadFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const stamp = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
   const rand = Math.random().toString(36).slice(2, 8);
   const objectPath = `${stamp}_${rand}_${safeName}`;
   const res = await fetch(`${url}/storage/v1/object/${bucket}/${objectPath}`, {
     method: "POST",
     headers: supabaseHeaders({
-      "Content-Type": file.type || "application/octet-stream",
+      "Content-Type": uploadFile.type || "application/octet-stream",
       "x-upsert": "true",
     }),
-    body: file,
+    body: uploadFile,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.message || data.error || "Gagal upload ke Supabase Storage");
   }
   return {
-    name: file.name,
+    name: uploadFile.name,
     url: `${url}/storage/v1/object/public/${bucket}/${objectPath}`,
-    mimeType: file.type || "application/octet-stream",
-    size: file.size,
+    mimeType: uploadFile.type || "application/octet-stream",
+    size: uploadFile.size,
   };
 }
 
