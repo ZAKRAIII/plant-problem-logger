@@ -223,10 +223,16 @@ function hasGuestPermit(key) {
     if (key === "view_export_csv") return Boolean(p.export_data || p.view_export_csv);
     return Boolean(p[key]);
   }
-  // teknisi: jika key view_* pernah disimpan eksplisit, ikuti; jika belum, default tampil
-  if (key === "view_export_csv") return ("export_data" in p) ? Boolean(p.export_data) : true;
+  // teknisi: jika permissions sudah pernah diset (ada key view_*/export_data), ikuti nilai eksplisit;
+  // jika belum pernah dikonfigurasi sama sekali ({}), default tampil agar akun lama tidak terkunci.
+  const hasExplicitViewConfig = Object.keys(p).some((k) => k.startsWith("view_") || k === "export_data");
+  if (key === "view_export_csv") {
+    if ("export_data" in p) return Boolean(p.export_data);
+    if ("view_export_csv" in p) return Boolean(p.view_export_csv);
+    return !hasExplicitViewConfig;
+  }
   if (key in p) return Boolean(p[key]);
-  return true;
+  return !hasExplicitViewConfig;
 }
 
 async function loadGuestPermissions() {
@@ -284,7 +290,7 @@ function readPermitsFromGroup(groupId) {
   const el = $(groupId);
   if (!el) return perms;
   el.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
-    if (cb.checked) perms[cb.value] = true;
+    perms[cb.value] = Boolean(cb.checked);
   });
   return perms;
 }
