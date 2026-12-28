@@ -186,7 +186,9 @@ const USER_PERMITS = [
   { key: "view_wa_report", label: "Report WA" },
   { key: "export_data", label: "Export CSV" },
   { key: "view_add_kendala_btn", label: "+ Kendala" },
+  { key: "create_problem", label: "Catat Problem Baru" },
   { key: "view_scada", label: "SCADA" },
+  { key: "view_lab_qc", label: "Kualitas LHU & Bale" },
   { key: "manage_timbangan", label: "Timbangan" },
   { key: "manage_reports", label: "Laporan Harian" },
   { key: "manage_equip", label: "Equipment" },
@@ -429,6 +431,13 @@ function applyRoleUI() {
     }
     if ($("guestAddProblemBtn")) {
       $("guestAddProblemBtn").classList.toggle("hidden", !isGuestUser || !hasGuestPermit("view_add_kendala_btn"));
+    }
+    const quickInputSec = $("quickInputCard")?.closest(".collapsible-section");
+    if (quickInputSec) {
+      quickInputSec.classList.toggle("hidden", isGuestUser || !hasGuestPermit("create_problem"));
+    }
+    if ($("dashLabSection")) {
+      $("dashLabSection").classList.toggle("hidden", !hasGuestPermit("view_lab_qc"));
     }
   }
 

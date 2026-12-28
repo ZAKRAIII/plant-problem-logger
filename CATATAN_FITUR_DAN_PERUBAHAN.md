@@ -4,7 +4,7 @@ Dokumen ini menjelaskan tiga fitur/perubahan yang diterapkan dan di-push ke bran
 
 ---
 
-## 1. Permit / Izin Fitur User Granular (19 Checkbox)
+## 1. Permit / Izin Fitur User Granular (21 Checkbox)
 
 **File terkait:** [public/index.html](file:///c:/Users/MyPC%20PRO/Gith/plant-problem-logger/public/index.html), [public/app.js](file:///c:/Users/MyPC%20PRO/Gith/plant-problem-logger/public/app.js)
 
@@ -17,7 +17,7 @@ Sebelumnya, form tambah user (`#newUserPermGroup`) dan edit user (`#editUserPerm
   - **`Centang Semua`** (`#newUserPermSelectAllBtn` / `#editUserPermSelectAllBtn`)
   - **`Matikan Semua`** (`#newUserPermClearAllBtn` / `#editUserPermClearAllBtn`)
 
-### Daftar 19 Izin Fitur (`USER_PERMITS`)
+### Daftar 21 Izin Fitur (`USER_PERMITS`)
 
 | Key | Label di UI | Kategori | Penjelasan Fitur |
 | --- | --- | --- | --- |
@@ -34,7 +34,9 @@ Sebelumnya, form tambah user (`#newUserPermGroup`) dan edit user (`#editUserPerm
 | `view_wa_report` | Report WA & Copy Report WA | Tampilan & Dashboard | Fitur pembuat ringkasan laporan operasional otomatis dalam format teks siap kirim ke WhatsApp beserta tombol salin. |
 | `export_data` | Tombol Export CSV | Tampilan & Dashboard | Fitur untuk mengunduh data log problem ke format file `.csv` agar dapat diolah lebih lanjut di Excel/Google Sheets. |
 | `view_add_kendala_btn` | Tombol + Tambah Kendala | Aksi User | Akses bagi pengguna (khususnya akun **Guest**) untuk membuka form dan melaporkan kendala baru di lapangan. |
+| `create_problem` | Catat Problem Baru | Aksi User | Form input utama (**Catat Problem Baru**) pada tab Log Problem bagi pengguna login non-Guest (Teknisi/Pimpinan) untuk mencatat kendala operasional baru di lapangan. |
 | `view_scada` | Lihat SCADA | Operasional & Admin | Panel pemantauan output ball/bale langsung dari web SCADA RDF Plant Jakarta, termasuk laju produksi (bale/jam) dan perbandingan dengan hari sebelumnya. |
+| `view_lab_qc` | Kualitas LHU & Komposisi Bale | Tampilan & Dashboard | Panel pemantauan kualitas RDF hasil laboratorium (LHU) dan persentase komposisi fisik bale RDF yang disinkronkan dari Google Sheet Lab QC berdasarkan tanggal sampling. |
 | `manage_timbangan` | Lihat Mass Balance & Timbangan | Operasional & Admin | Panel neraca massa (mass balance) yang menampilkan sampah masuk dari timbangan, estimasi stok bunker, output bale, pengiriman RDF, bale rusak, dan estimasi isi gudang. |
 | `manage_reports` | Kelola & Generate Laporan Harian | Operasional & Admin | Fitur pengelolaan serta pembuatan otomatis dokumen **Laporan Harian** (`.docx` Kondisi Harian & Laporan Kinerja) serta ringkasan WA Kadis. |
 | `manage_equip` | Kelola Master Equipment | Operasional & Admin | Fitur untuk menambah, mengubah, atau mengelola daftar master peralatan/mesin (equipment) pada masing-masing line di plant. |
