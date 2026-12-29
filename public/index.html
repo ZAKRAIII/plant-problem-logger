@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Plant Problem Logger</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="styles.css?v=20261221b" />
+  <link rel="stylesheet" href="styles.css?v=20261229c" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
 </head>
 <body>
@@ -220,10 +220,12 @@
             <select id="fKategori" required></select>
           </div>
 
+          <!-- Fitur Severity dinonaktifkan sementara
           <div class="field">
             <label for="fStatus">Status / Severity *</label>
             <select id="fStatus" required></select>
           </div>
+          -->
 
           <div class="field">
             <label for="fShift">Shift</label>
@@ -355,9 +357,11 @@
           <select id="filterKategori">
             <option value="all">Semua Kategori</option>
           </select>
+          <!-- Fitur Severity dinonaktifkan sementara
           <select id="filterStatus">
             <option value="all">Semua Severity</option>
           </select>
+          -->
           <input type="date" id="filterDateFrom" title="Dari tanggal" />
           <input type="date" id="filterDateTo" title="Sampai tanggal" />
           <button type="button" id="resetFilterBtn" class="btn btn-ghost btn-sm">Reset</button>
@@ -1838,10 +1842,12 @@
             <label for="eKategori">Kategori *</label>
             <select id="eKategori" required></select>
           </div>
+          <!-- Fitur Severity dinonaktifkan sementara
           <div class="field">
             <label for="eStatus">Severity *</label>
             <select id="eStatus" required></select>
           </div>
+          -->
           <div class="field">
             <label for="eShift">Shift</label>
             <select id="eShift"></select>
@@ -2303,7 +2309,7 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261228e"></script>
+  <script src="app.js?v=20261229b"></script>
   <script src="lab-sheets.js?v=20261221c"></script>
   <script src="report.js?v=20261221c"></script>
   <script src="dash-report.js?v=20261221c"></script>

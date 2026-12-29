@@ -1198,10 +1198,14 @@ function populateSelectOptions() {
   $("eKategori").innerHTML = catOpts;
   $("filterKategori").innerHTML = `<option value="all">Semua Kategori</option>` + catOpts;
 
-  const statOpts = state.statuses.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
-  $("fStatus").innerHTML = statOpts;
-  $("eStatus").innerHTML = statOpts;
-  $("filterStatus").innerHTML = `<option value="all">Semua Severity</option>` + statOpts;
+  // Fitur Severity dinonaktifkan sementara (di-comment di HTML)
+  // const statOpts = state.statuses.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  if ($("fStatus")) $("fStatus").innerHTML = state.statuses.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  if ($("eStatus")) $("eStatus").innerHTML = state.statuses.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  if ($("filterStatus")) {
+    $("filterStatus").innerHTML = `<option value="all">Semua Severity</option>` +
+      state.statuses.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  }
 
   const shiftOpts = `<option value="">-- Pilih Shift --</option>` +
     state.shifts.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
@@ -1649,7 +1653,8 @@ $("logForm").addEventListener("submit", async (e) => {
     kode: $("fKode").value,
     nama_equipment: $("fEquipment").value,
     kategori: $("fKategori").value,
-    status: $("fStatus").value,
+    // Fitur Severity dinonaktifkan sementara — pakai nilai default agar kompatibel dengan kolom DB
+    status: $("fStatus") ? $("fStatus").value : (state.statuses[0] || "moderate"),
     shift: $("fShift").value,
     tanggal_problem_masuk: $("fTanggalMasuk").value,
     jam_problem_masuk: $("fJamMasuk").value,
@@ -1764,7 +1769,7 @@ function getFilteredLogs() {
   const prog = $("filterProgress").value;
   const line = $("filterLine").value;
   const kat = $("filterKategori").value;
-  const stat = $("filterStatus").value;
+  const stat = $("filterStatus") ? $("filterStatus").value : "all";
   const dFrom = $("filterDateFrom").value;
   const dTo = $("filterDateTo").value;
 
@@ -1990,12 +1995,14 @@ function renderLogsTable() {
 }
 
 ["filterSearch", "filterProgress", "filterLine", "filterKategori", "filterStatus", "filterDateFrom", "filterDateTo"].forEach((id) => {
+  const el = $(id);
+  if (!el) return;
   const onFilterChange = () => {
     state.logsPage = 1;
     renderLogsTable();
   };
-  $(id).addEventListener("input", onFilterChange);
-  $(id).addEventListener("change", onFilterChange);
+  el.addEventListener("input", onFilterChange);
+  el.addEventListener("change", onFilterChange);
 });
 
 $("refreshTimbanganBtn")?.addEventListener("click", () => loadTimbanganData(true));
@@ -2609,7 +2616,7 @@ $("resetFilterBtn").addEventListener("click", () => {
   $("filterProgress").value = "all";
   $("filterLine").value = "all";
   $("filterKategori").value = "all";
-  $("filterStatus").value = "all";
+  if ($("filterStatus")) $("filterStatus").value = "all";
   $("filterDateFrom").value = "";
   $("filterDateTo").value = "";
   renderLogsTable();
@@ -2666,7 +2673,8 @@ window.openEditLogModal = function (id, quickResolve = false) {
   }
   $("eEquipment").value = log.nama_equipment;
   $("eKategori").value = log.kategori;
-  $("eStatus").value = log.status;
+  // Fitur Severity dinonaktifkan sementara
+  if ($("eStatus")) $("eStatus").value = log.status;
   $("eShift").value = log.shift || "";
   setDescriptionFields(log.kategori, log.deskripsi_kendala || "", $("eDeskripsiSelect"), $("eDeskripsiManual"), $("eDeskripsiCatatan"));
   $("eMenghambatProduksi").checked = Boolean(log.menghambat_produksi);
@@ -2727,7 +2735,8 @@ $("editLogForm").addEventListener("submit", async (e) => {
     kode: $("eKode").value,
     nama_equipment: $("eEquipment").value,
     kategori: $("eKategori").value,
-    status: $("eStatus").value,
+    // Fitur Severity dinonaktifkan sementara — pertahankan nilai lama jika ada
+    status: $("eStatus") ? $("eStatus").value : ((state.logs.find((l) => String(l.id) === String(id)) || {}).status || state.statuses[0] || "moderate"),
     shift: $("eShift").value,
     deskripsi_kendala: readDescriptionValue($("eDeskripsiSelect"), $("eDeskripsiManual"), $("eDeskripsiCatatan")),
     menghambat_produksi: $("eMenghambatProduksi").checked,
@@ -6347,6 +6356,245 @@ $("closeGuestAccessModalBtn")?.addEventListener("click", () => $("guestAccessLog
 $("okGuestAccessModalBtn")?.addEventListener("click", () => $("guestAccessLogModal")?.classList.add("hidden"));
 $("refreshGuestAccessBtn")?.addEventListener("click", openGuestAccessLogModal);
 
+// ============================================================
+// Searchable Combobox untuk Dropdown Form (+ Catat Problem Baru)
+// ============================================================
+function attachSearchableCombobox(selectEl) {
+  if (!selectEl || selectEl.dataset.comboAttached === "1") return;
+  selectEl.dataset.comboAttached = "1";
+  selectEl.classList.add("combo-native-hidden");
+  selectEl.tabIndex = -1;
+
+  const wrap = document.createElement("div");
+  wrap.className = "combo-wrap";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "combo-input";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+
+  const caret = document.createElement("span");
+  caret.className = "combo-caret";
+  caret.textContent = "▾";
+
+  const menu = document.createElement("div");
+  menu.className = "combo-menu hidden";
+
+  wrap.appendChild(input);
+  wrap.appendChild(caret);
+  wrap.appendChild(menu);
+  selectEl.insertAdjacentElement("afterend", wrap);
+
+  let activeIndex = -1;
+  let isOpen = false;
+  let currentMatches = [];
+
+  const getOptions = () => {
+    const out = [];
+    Array.from(selectEl.children).forEach((child) => {
+      if (child.tagName === "OPTGROUP") {
+        const groupLabel = child.getAttribute("label") || "";
+        Array.from(child.children).forEach((opt) => {
+          if (opt.tagName === "OPTION") {
+            out.push({
+              value: opt.value,
+              label: opt.textContent || "",
+              disabled: opt.disabled,
+              group: groupLabel,
+            });
+          }
+        });
+      } else if (child.tagName === "OPTION") {
+        out.push({
+          value: child.value,
+          label: child.textContent || "",
+          disabled: child.disabled,
+          group: "",
+        });
+      }
+    });
+    return out;
+  };
+
+  const syncFromSelect = () => {
+    input.disabled = selectEl.disabled;
+    const selOpt = selectEl.selectedOptions && selectEl.selectedOptions[0];
+    if (selectEl.disabled) {
+      input.value = "";
+      input.placeholder = selOpt ? selOpt.textContent : "-- Tidak aktif --";
+      closeMenu();
+      return;
+    }
+    const opts = getOptions();
+    const emptyOpt = opts.find((o) => o.value === "");
+    input.placeholder = emptyOpt ? emptyOpt.label : "Ketik untuk mencari...";
+    if (selOpt && selOpt.value !== "") {
+      input.value = selOpt.textContent || "";
+    } else {
+      input.value = "";
+    }
+  };
+
+  const renderMenu = (query = "") => {
+    const q = String(query || "").trim().toLowerCase();
+    const opts = getOptions().filter((o) => !o.disabled);
+    currentMatches = opts.filter((o) => {
+      if (!q) return true;
+      return (
+        o.label.toLowerCase().includes(q) ||
+        o.value.toLowerCase().includes(q) ||
+        (o.group && o.group.toLowerCase().includes(q))
+      );
+    });
+    activeIndex = -1;
+    menu.innerHTML = "";
+    if (currentMatches.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "combo-empty";
+      empty.textContent = "Tidak ditemukan";
+      menu.appendChild(empty);
+      return;
+    }
+    let lastGroup = null;
+    let groupWrap = menu;
+    currentMatches.forEach((o, idx) => {
+      if (o.group && o.group !== lastGroup) {
+        groupWrap = document.createElement("div");
+        groupWrap.className = "combo-group";
+        const hdr = document.createElement("div");
+        hdr.className = "combo-group-header";
+        hdr.textContent = o.group;
+        groupWrap.appendChild(hdr);
+        menu.appendChild(groupWrap);
+        lastGroup = o.group;
+      } else if (!o.group && lastGroup !== "") {
+        groupWrap = menu;
+        lastGroup = "";
+      }
+      const item = document.createElement("div");
+      item.className = o.group ? "combo-option has-group" : "combo-option";
+      if (o.value === selectEl.value && o.value !== "") item.classList.add("is-selected");
+      item.textContent = o.label;
+      item.dataset.idx = String(idx);
+      item.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        chooseOption(o);
+      });
+      groupWrap.appendChild(item);
+    });
+  };
+
+  const openMenu = (filterQuery = "") => {
+    if (selectEl.disabled) return;
+    isOpen = true;
+    renderMenu(filterQuery);
+    menu.classList.remove("hidden");
+  };
+
+  const closeMenu = () => {
+    isOpen = false;
+    activeIndex = -1;
+    menu.classList.add("hidden");
+  };
+
+  const chooseOption = (opt) => {
+    selectEl.value = opt.value;
+    selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+    syncFromSelect();
+    closeMenu();
+  };
+
+  const updateActiveItem = () => {
+    const items = menu.querySelectorAll(".combo-option");
+    items.forEach((el, i) => el.classList.toggle("is-active", i === activeIndex));
+    if (activeIndex >= 0 && items[activeIndex]) {
+      items[activeIndex].scrollIntoView({ block: "nearest" });
+    }
+  };
+
+  input.addEventListener("focus", () => {
+    if (selectEl.disabled) return;
+    input.select();
+    openMenu("");
+  });
+
+  input.addEventListener("click", () => {
+    if (selectEl.disabled) return;
+    if (!isOpen) openMenu("");
+  });
+
+  input.addEventListener("input", () => {
+    openMenu(input.value);
+  });
+
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      if (!isOpen) openMenu("");
+      if (currentMatches.length > 0) {
+        activeIndex = (activeIndex + 1) % currentMatches.length;
+        updateActiveItem();
+      }
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      if (!isOpen) openMenu("");
+      if (currentMatches.length > 0) {
+        activeIndex = (activeIndex - 1 + currentMatches.length) % currentMatches.length;
+        updateActiveItem();
+      }
+    } else if (ev.key === "Enter") {
+      if (isOpen && currentMatches.length > 0) {
+        ev.preventDefault();
+        const pick = activeIndex >= 0 ? currentMatches[activeIndex] : currentMatches[0];
+        chooseOption(pick);
+      }
+    } else if (ev.key === "Escape") {
+      closeMenu();
+      syncFromSelect();
+    }
+  });
+
+  input.addEventListener("blur", () => {
+    setTimeout(() => {
+      closeMenu();
+      syncFromSelect();
+    }, 120);
+  });
+
+  // Hubungkan label for="..." ke input combobox
+  if (selectEl.id) {
+    const lbl = document.querySelector(`label[for="${selectEl.id}"]`);
+    if (lbl) {
+      lbl.addEventListener("click", (ev) => {
+        if (!selectEl.disabled) {
+          ev.preventDefault();
+          input.focus();
+        }
+      });
+    }
+  }
+
+  // Pantau perubahan option/disabled/value dari JS
+  const observer = new MutationObserver(() => syncFromSelect());
+  observer.observe(selectEl, { childList: true, attributes: true, attributeFilter: ["disabled"] });
+  selectEl.addEventListener("change", syncFromSelect);
+
+  const form = selectEl.closest("form");
+  if (form) {
+    form.addEventListener("reset", () => setTimeout(syncFromSelect, 0));
+  }
+
+  syncFromSelect();
+}
+
+function initLogFormComboboxes() {
+  ["fLine", "fKode", "fKategori", "fDeskripsiSelect", "fShift", "fPerluEskalasi"].forEach((id) => {
+    attachSearchableCombobox($(id));
+  });
+}
+
 if (!renderStandaloneMediaViewer()) {
+  initLogFormComboboxes();
   init();
 }
