@@ -4501,15 +4501,46 @@ function getFilteredProdSessions() {
   });
 }
 
-function renderDashProdTable(prodRows) {
+const DASH_PROD_DAYS_PER_PAGE = 5;
+let dashProdPage = 1;
+let lastDashProdRows = [];
+
+function renderDashProdTable(prodRows, keepPage = false) {
   const tbody = $("dashProdBody");
+  const pagerEl = $("dashProdPagination");
   if (!tbody) return;
-  if (!prodRows || prodRows.length === 0) {
+  lastDashProdRows = Array.isArray(prodRows) ? prodRows : [];
+  if (!keepPage) dashProdPage = 1;
+
+  if (lastDashProdRows.length === 0) {
     tbody.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px;">Belum ada sesi waktu produksi pada rentang waktu ini.</td></tr>`;
+    if (pagerEl) pagerEl.innerHTML = "";
     return;
   }
+
+  // Kelompokkan per tanggal unik (terbaru di atas), maks. 5 hari per halaman
+  const uniqueDates = Array.from(new Set(lastDashProdRows.map((s) => s.tanggal || "")))
+    .filter(Boolean)
+    .sort((a, b) => b.localeCompare(a));
+  const totalPages = Math.max(1, Math.ceil(uniqueDates.length / DASH_PROD_DAYS_PER_PAGE));
+  if (dashProdPage > totalPages) dashProdPage = totalPages;
+  if (dashProdPage < 1) dashProdPage = 1;
+
+  const startIdx = (dashProdPage - 1) * DASH_PROD_DAYS_PER_PAGE;
+  const pageDates = uniqueDates.slice(startIdx, startIdx + DASH_PROD_DAYS_PER_PAGE);
+  const pageDateSet = new Set(pageDates);
+  const pageRows = lastDashProdRows
+    .filter((s) => pageDateSet.has(s.tanggal || ""))
+    .sort((a, b) => {
+      const dCmp = String(b.tanggal || "").localeCompare(String(a.tanggal || ""));
+      if (dCmp !== 0) return dCmp;
+      const lCmp = String(a.line || "").localeCompare(String(b.line || ""));
+      if (lCmp !== 0) return lCmp;
+      return String(a.waktu_mulai || "").localeCompare(String(b.waktu_mulai || ""));
+    });
+
   const canEditProd = state.currentUser && (isAdmin() || state.currentUser.role === "teknisi");
-  tbody.innerHTML = prodRows
+  tbody.innerHTML = pageRows
     .map((s) => {
       const { minutes, isLive } = getProdSessionMinutes(s);
       const selesaiHtml = s.waktu_selesai
@@ -4538,7 +4569,27 @@ function renderDashProdTable(prodRows) {
       `;
     })
     .join("");
+
+  if (pagerEl) {
+    const newest = pageDates[0] || "";
+    const oldest = pageDates[pageDates.length - 1] || "";
+    const rangeTxt = oldest && newest ? (oldest === newest ? newest : `${oldest} s.d. ${newest}`) : "-";
+    pagerEl.innerHTML = `
+      <span class="muted" style="font-size:12px;">
+        Halaman <strong>${dashProdPage}</strong> / ${totalPages} • Menampilkan <strong>${pageDates.length}</strong> hari (${escapeHtml(rangeTxt)}) dari ${uniqueDates.length} hari • ${pageRows.length} sesi
+      </span>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-ghost btn-sm" ${dashProdPage <= 1 ? "disabled" : ""} onclick="window.setDashProdPage(${dashProdPage - 1})">‹ Sebelumnya</button>
+        <button type="button" class="btn btn-ghost btn-sm" ${dashProdPage >= totalPages ? "disabled" : ""} onclick="window.setDashProdPage(${dashProdPage + 1})">Berikutnya ›</button>
+      </div>
+    `;
+  }
 }
+
+window.setDashProdPage = function setDashProdPage(p) {
+  dashProdPage = p;
+  renderDashProdTable(lastDashProdRows, true);
+};
 
 function renderProdWidget() {
   const todayStr = getLocalDateStr();

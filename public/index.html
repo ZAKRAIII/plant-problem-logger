@@ -508,6 +508,35 @@
         </div>
       </details>
 
+      <!-- Rekap Sesi Waktu Produksi -->
+      <div id="dashProdSection" class="card">
+        <div class="card-header">
+          <h3>Rekap Sesi Waktu Produksi</h3>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="muted">Sesuai filter tanggal &amp; Line • Maks. 5 hari/halaman</span>
+            <button type="button" id="dashAddProdBtn" class="btn btn-primary btn-sm auth-only hidden">+ Tambah Sesi</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Line</th>
+                <th>Waktu Mulai</th>
+                <th>Waktu Selesai</th>
+                <th>Durasi Operasi</th>
+                <th>Catatan</th>
+                <th>Dicatat Oleh</th>
+                <th class="auth-only hidden">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="dashProdBody"></tbody>
+          </table>
+        </div>
+        <div id="dashProdPagination" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 16px;border-top:1px solid var(--border-light,#e2e8f0);"></div>
+      </div>
+
       <!-- Visualisasi Chart Dashboard (Toggleable) -->
       <div id="dashChartsSection" class="card hidden">
         <div class="card-header">
@@ -812,34 +841,6 @@
               </tr>
             </thead>
             <tbody id="dashBaleBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Rekap Sesi Waktu Produksi -->
-      <div class="card">
-        <div class="card-header">
-          <h3>Rekap Sesi Waktu Produksi</h3>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="muted">Sesuai filter tanggal &amp; Line</span>
-            <button type="button" id="dashAddProdBtn" class="btn btn-primary btn-sm auth-only hidden">+ Tambah Sesi</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Tanggal</th>
-                <th>Line</th>
-                <th>Waktu Mulai</th>
-                <th>Waktu Selesai</th>
-                <th>Durasi Operasi</th>
-                <th>Catatan</th>
-                <th>Dicatat Oleh</th>
-                <th class="auth-only hidden">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="dashProdBody"></tbody>
           </table>
         </div>
       </div>
@@ -2349,7 +2350,7 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261230b"></script>
+  <script src="app.js?v=20261230c"></script>
   <script src="lab-sheets.js?v=20261221c"></script>
   <script src="report.js?v=20261230b"></script>
   <script src="dash-report.js?v=20261230b"></script>
