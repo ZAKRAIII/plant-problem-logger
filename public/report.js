@@ -239,16 +239,23 @@
         input_rit: state.timbanganLive.totalRit || 0,
         residu_out_kg: state.timbanganLive.outputs?.residuKg || 0,
         rdf_out_kg: state.timbanganLive.outputs?.rdfKg || 0,
+        rdf_out_rit: state.timbanganLive.outputs?.rdfRit || 0,
         dwelling_min: state.timbanganLive.dwellingMin || 0,
       };
     }
+
+    const rptBaleInfo = typeof getActualBaleWeightInfo === "function"
+      ? getActualBaleWeightInfo(allRow ? [allRow] : [])
+      : { kgPerBale: 0, tonPerBale: 0 };
+    const rptKgPerBale = rptBaleInfo.kgPerBale || 0;
+    const rptTonPerBale = rptBaleInfo.tonPerBale || 0;
 
     const suplaiTon = allRow ? Number(((Number(allRow.input_kg) || 0) / 1000).toFixed(2)) : 0;
     const ritasi = allRow ? (Number(allRow.input_rit) || 0) : 0;
     const dwelling = allRow && allRow.dwelling_min ? Number(Number(allRow.dwelling_min).toFixed(1)) : 0;
     const residuTotalTon = allRow ? Number(((Number(allRow.residu_out_kg) || 0) / 1000).toFixed(2)) : 0;
     const offtakerTon = allRow ? Number(((Number(allRow.rdf_out_kg) || 0) / 1000).toFixed(2)) : 0;
-    const offtakerBale = offtakerTon > 0 ? Math.round(offtakerTon / 0.8) : 0;
+    const offtakerBale = offtakerTon > 0 && rptTonPerBale > 0 ? Math.round(offtakerTon / rptTonPerBale) : 0;
 
     // 2. Per Line (Kalender penuh 00:00:00 - 23:59:59 pada tanggal tgl)
     const { startMs: winStartMs, endMs: winEndMs } = toDayWindowMs(tgl);
@@ -275,7 +282,7 @@
               return true;
             })
             .reduce((s, b) => s + (Number(b.total_bale) || 0), 0);
-      const rdfTonLine = Number((baleLine * 0.8).toFixed(2));
+      const rdfTonLine = Number((baleLine * rptTonPerBale).toFixed(2));
       const sampahDiolahLine = baleLine > 0 ? Number((rdfTonLine / 0.675).toFixed(2)) : 0;
 
       // Sesi Produksi: hitung irisan waktu di dalam [00:00:00, 23:59:59] tanggal tgl
@@ -377,7 +384,7 @@
       }
     }
 
-    const estRdfTotal = Number((totalBale * 0.8).toFixed(2));
+    const estRdfTotal = Number((totalBale * rptTonPerBale).toFixed(2));
     const yieldPct = suplaiTon > 0 && estRdfTotal > 0
       ? Number(((estRdfTotal / suplaiTon) * 100).toFixed(1))
       : totalSampahDiolah > 0 && estRdfTotal > 0
@@ -395,7 +402,7 @@
         const baleSince = (state.baleHistory || [])
           .filter((r) => String(r.line || "1") === ln && r.tanggal >= cal.tanggal && r.tanggal <= tgl)
           .reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
-        const procSince = Math.round((baleSince * 800) / 0.675);
+        const procSince = Math.round((baleSince * rptKgPerBale) / 0.675);
         stokBunkerKg += Math.max(0, (Number(cal.stok_awal_kg) || 0) + inSince - procSince);
       }
     }
@@ -408,11 +415,11 @@
       const calTs = gCal.created_at ? new Date(gCal.created_at).getTime() : 0;
       const prodAfterDayKg = (state.baleHistory || [])
         .filter((r) => r.tanggal > gCal.tanggal && r.tanggal <= tgl)
-        .reduce((s, r) => s + (Number(r.total_bale) || 0), 0) * 800;
+        .reduce((s, r) => s + (Number(r.total_bale) || 0), 0) * rptKgPerBale;
       const prodSameDayAfterCalKg = calTs > 0
         ? (state.baleTimelineEvents || [])
             .filter((ev) => ev && ev.ts > calTs && typeof getLocalDateStr === "function" && getLocalDateStr(new Date(ev.ts)) === gCal.tanggal && gCal.tanggal <= tgl)
-            .reduce((s, ev) => s + (Number(ev.delta) || 0), 0) * 800
+            .reduce((s, ev) => s + (Number(ev.delta) || 0), 0) * rptKgPerBale
         : 0;
       const prodSinceKg = prodAfterDayKg + prodSameDayAfterCalKg;
       const outSinceKg = (state.timbanganHistory || [])
@@ -420,7 +427,7 @@
         .reduce((s, r) => s + (Number(r.rdf_out_kg) || 0), 0);
       const saldoKg = Math.max(0, (Number(gCal.stok_awal_kg) || 0) + prodSinceKg - outSinceKg);
       stokGudangTon = Number((saldoKg / 1000).toFixed(1));
-      stokGudangBale = Math.round(saldoKg / 800);
+      stokGudangBale = rptKgPerBale > 0 ? Math.round(saldoKg / rptKgPerBale) : 0;
     }
 
     // 4. Tren H-1

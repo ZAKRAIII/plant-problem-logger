@@ -275,11 +275,21 @@ function queryBaleEvents({ from = "", to = "", line = "all", limit = 20000 } = {
   return filtered;
 }
 
+function getScadaTonPerBale() {
+  const out = cachedTimbangan && cachedTimbangan.outputs;
+  if (!out) return null;
+  const kg = Number(out.rdfKg) || 0;
+  const rit = Number(out.rdfRit) || 0;
+  if (kg <= 0 || rit <= 0) return null;
+  return (kg / (rit * 24)) / 1000;
+}
+
 function calcStatsForEvents(events) {
+  const tonPerBale = getScadaTonPerBale();
   const oneHourAgo = Date.now() - 3600 * 1000;
   const recent = events.filter((e) => e.ts >= oneHourAgo);
   const lastHourBales = recent.reduce((s, e) => s + (Number(e.delta) || 0), 0);
-  const lastHourTons = Number((lastHourBales * 0.8).toFixed(1));
+  const lastHourTons = tonPerBale !== null ? Number((lastHourBales * tonPerBale).toFixed(1)) : null;
 
   let lastCycleSec = null;
   let instantTonsPerHour = null;
@@ -290,10 +300,10 @@ function calcStatsForEvents(events) {
     if (dtSec > 0 && dtSec <= 3600) {
       const perBaleSec = Math.round(dtSec / Math.max(1, Number(last.delta) || 1));
       lastCycleSec = perBaleSec;
-      instantTonsPerHour = Number(((3600 / perBaleSec) * 0.8).toFixed(1));
+      instantTonsPerHour = tonPerBale !== null ? Number(((3600 / perBaleSec) * tonPerBale).toFixed(1)) : null;
     }
   }
-  return { lastHourBales, lastHourTons, lastCycleSec, instantTonsPerHour };
+  return { lastHourBales, lastHourTons, lastCycleSec, instantTonsPerHour, kgPerBale: tonPerBale !== null ? Math.round(tonPerBale * 1000) : null };
 }
 
 function computeLiveCapacity() {
@@ -1252,13 +1262,13 @@ async function scrapeTimbangan() {
       const secMatch = produkBlock.match(
         new RegExp(`(?:^|\\n)${secName}\\s*\\nProduk\\tKg\\tRit\\s*\\n([\\s\\S]*?)(?=\\n(?:Residu|RDF|Lainnya)\\s*\\nProduk\\tKg\\tRit|\\n(?:Distribusi|Penerimaan|Riwayat)\\b|$)`, "i")
       );
-      if (!secMatch) return 0;
+      if (!secMatch) return { kg: 0, rit: 0 };
       const m = secMatch[1].match(/Total\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
-      return m ? numId(m[1]) : 0;
+      return m ? { kg: numId(m[1]), rit: Number(m[2]) || 0 } : { kg: 0, rit: 0 };
     };
-    const residuKg = matchProdukTotal("Residu");
-    const rdfKg = matchProdukTotal("RDF");
-    const lainnyaKg = matchProdukTotal("Lainnya");
+    const residuRes = matchProdukTotal("Residu");
+    const rdfRes = matchProdukTotal("RDF");
+    const lainnyaRes = matchProdukTotal("Lainnya");
 
     return {
       totalKg: mTon ? numId(mTon[1]) : 0,
@@ -1270,9 +1280,12 @@ async function scrapeTimbangan() {
         "3": matchLine(3),
       },
       outputs: {
-        residuKg,
-        rdfKg,
-        b3Kg: lainnyaKg,
+        residuKg: residuRes.kg,
+        residuRit: residuRes.rit,
+        rdfKg: rdfRes.kg,
+        rdfRit: rdfRes.rit,
+        b3Kg: lainnyaRes.kg,
+        b3Rit: lainnyaRes.rit,
       },
       updatedAt: new Date().toISOString(),
     };
@@ -1289,6 +1302,7 @@ async function scrapeTimbangan() {
         input_rit: parsed.lines[ln].rit,
         residu_out_kg: 0,
         rdf_out_kg: 0,
+        rdf_out_rit: 0,
         b3_out_kg: 0,
         dwelling_min: parsed.dwellingMin,
         updated_at: parsed.updatedAt,
@@ -1301,6 +1315,7 @@ async function scrapeTimbangan() {
         input_rit: parsed.totalRit,
         residu_out_kg: parsed.outputs.residuKg,
         rdf_out_kg: parsed.outputs.rdfKg,
+        rdf_out_rit: parsed.outputs.rdfRit,
         b3_out_kg: parsed.outputs.b3Kg,
         dwelling_min: parsed.dwellingMin,
         updated_at: parsed.updatedAt,
@@ -1314,7 +1329,17 @@ async function scrapeTimbangan() {
         body: JSON.stringify(rowsToSave),
       });
     } catch (err) {
-      console.warn("[TIMBANGAN] Skip sync Supabase (tabel belum dibuat / error):", err.message);
+      if (String(err.message || "").includes("rdf_out_rit")) {
+        console.warn("[TIMBANGAN] Kolom rdf_out_rit belum ada — jalankan sql/17_add_rdf_out_rit.sql. Fallback tanpa rdf_out_rit.");
+        const fallbackRows = rowsToSave.map(({ rdf_out_rit, ...rest }) => rest);
+        await supabaseServerRest("timbangan_daily_summary?on_conflict=tanggal,line", {
+          method: "POST",
+          headers: { Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify(fallbackRows),
+        }).catch(() => {});
+      } else {
+        console.warn("[TIMBANGAN] Skip sync Supabase (tabel belum dibuat / error):", err.message);
+      }
     }
   }
 

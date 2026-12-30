@@ -813,6 +813,83 @@ async function supabaseRest(path, options = {}) {
   return data;
 }
 
+const BALES_PER_RIT = 24;
+
+function getActualBaleWeightInfo(rowsOverride = null) {
+  const todayStr = getLocalDateStr();
+  const dFrom = $("dashFilterFrom")?.value || "";
+  const dTo = $("dashFilterTo")?.value || "";
+  const byDate = new Map();
+  const src = Array.isArray(rowsOverride)
+    ? rowsOverride
+    : (state.timbanganHistory || []).filter((r) => String(r.line) === "ALL");
+  for (const r of src) {
+    if (String(r.line) !== "ALL") continue;
+    if (!rowsOverride) {
+      if (dFrom && r.tanggal < dFrom) continue;
+      if (dTo && r.tanggal > dTo) continue;
+    }
+    byDate.set(r.tanggal, r);
+  }
+  const live = state.timbanganLive;
+  if (live && (rowsOverride || ((!dFrom || todayStr >= dFrom) && (!dTo || todayStr <= dTo)))) {
+    byDate.set(todayStr, {
+      tanggal: todayStr,
+      line: "ALL",
+      rdf_out_kg: live.outputs?.rdfKg || 0,
+      rdf_out_rit: live.outputs?.rdfRit || 0,
+    });
+  }
+  let pKg = 0;
+  let pRit = 0;
+  for (const r of byDate.values()) {
+    const kg = Number(r.rdf_out_kg) || 0;
+    const rit = Number(r.rdf_out_rit) || 0;
+    if (kg > 0 && rit > 0) {
+      pKg += kg;
+      pRit += rit;
+    }
+  }
+  if (pRit > 0) {
+    const kgPerBale = pKg / (pRit * BALES_PER_RIT);
+    return { kgPerBale, tonPerBale: kgPerBale / 1000, totalKg: pKg, totalRit: pRit, totalBales: pRit * BALES_PER_RIT, source: "periode" };
+  }
+  let hKg = 0;
+  let hRit = 0;
+  for (const r of (state.timbanganHistory || [])) {
+    if (String(r.line) !== "ALL") continue;
+    const kg = Number(r.rdf_out_kg) || 0;
+    const rit = Number(r.rdf_out_rit) || 0;
+    if (kg > 0 && rit > 0) {
+      hKg += kg;
+      hRit += rit;
+    }
+  }
+  if (live?.outputs?.rdfKg > 0 && live?.outputs?.rdfRit > 0) {
+    hKg += Number(live.outputs.rdfKg) || 0;
+    hRit += Number(live.outputs.rdfRit) || 0;
+  }
+  if (hRit > 0) {
+    const kgPerBale = hKg / (hRit * BALES_PER_RIT);
+    return { kgPerBale, tonPerBale: kgPerBale / 1000, totalKg: hKg, totalRit: hRit, totalBales: hRit * BALES_PER_RIT, source: "historis" };
+  }
+  return { kgPerBale: 0, tonPerBale: 0, totalKg: 0, totalRit: 0, totalBales: 0, source: "missing" };
+}
+
+function getActualKgPerBale(rowsOverride = null) {
+  return getActualBaleWeightInfo(rowsOverride).kgPerBale;
+}
+
+function getActualTonPerBale(rowsOverride = null) {
+  return getActualBaleWeightInfo(rowsOverride).tonPerBale;
+}
+
+function formatBaleWeightTag(info) {
+  if (!info || !info.kgPerBale) return "belum ada data rit RDF";
+  const srcLabel = info.source === "periode" ? "aktual periode" : "aktual histori";
+  return `${Math.round(info.kgPerBale)} kg/bale • ${srcLabel}`;
+}
+
 async function supabaseFetchAll(path, maxRows = 10000) {
   const pageSize = 1000;
   const all = [];
@@ -2075,6 +2152,7 @@ function renderDashTimbangan() {
       input_rit: live.totalRit || 0,
       residu_out_kg: live.outputs?.residuKg || 0,
       rdf_out_kg: live.outputs?.rdfKg || 0,
+      rdf_out_rit: live.outputs?.rdfRit || 0,
       b3_out_kg: live.outputs?.b3Kg || 0,
       dwelling_min: live.dwellingMin,
     });
@@ -2096,9 +2174,12 @@ function renderDashTimbangan() {
   const dwellVals = allSummaryRows.map((r) => Number(r.dwelling_min)).filter((v) => Number.isFinite(v) && v > 0);
   const avgDwell = dwellVals.length > 0 ? (dwellVals.reduce((a, b) => a + b, 0) / dwellVals.length).toFixed(1) : "-";
 
+  const baleWeightInfo = getActualBaleWeightInfo(allSummaryRows);
+  const kgPerBale = baleWeightInfo.kgPerBale;
+  const baleWeightTag = formatBaleWeightTag(baleWeightInfo);
   const baleFiltered = getFilteredBaleHistory();
   const totalActBales = baleFiltered.reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
-  const totalActRdfKg = totalActBales * 800;
+  const totalActRdfKg = totalActBales * kgPerBale;
 
   if (stripEl) {
     const inTon = (totalInKg / 1000).toFixed(1);
@@ -2128,7 +2209,7 @@ function renderDashTimbangan() {
 
     const deltaRdfKg = totalActRdfKg - totalRdfOutKg;
     const deltaRdfTon = (Math.abs(deltaRdfKg) / 1000).toFixed(1);
-    const deltaRdfBales = Math.round(Math.abs(deltaRdfKg) / 800);
+    const deltaRdfBales = kgPerBale > 0 ? Math.round(Math.abs(deltaRdfKg) / kgPerBale) : 0;
     const deltaSign = deltaRdfKg > 0 ? "+" : deltaRdfKg < 0 ? "-" : "";
     const deltaLabel = deltaRdfKg > 0 ? "Naik / Tertahan" : deltaRdfKg < 0 ? "Turun / Terserap" : "Seimbang";
     const deltaColor = deltaRdfKg > 0 ? "#d97706" : deltaRdfKg < 0 ? "#10b981" : "#64748b";
@@ -2142,11 +2223,11 @@ function renderDashTimbangan() {
       const calTs = gudangCal.created_at ? new Date(gudangCal.created_at).getTime() : 0;
       const prodAfterDayKg = (state.baleHistory || [])
         .filter((r) => r.tanggal > gudangCal.tanggal && r.tanggal <= refEnd)
-        .reduce((s, r) => s + (Number(r.total_bale) || 0), 0) * 800;
+        .reduce((s, r) => s + (Number(r.total_bale) || 0), 0) * kgPerBale;
       const prodSameDayAfterCalKg = calTs > 0
         ? (state.baleTimelineEvents || [])
             .filter((ev) => ev && ev.ts > calTs && getLocalDateStr(new Date(ev.ts)) === gudangCal.tanggal && gudangCal.tanggal <= refEnd)
-            .reduce((s, ev) => s + (Number(ev.delta) || 0), 0) * 800
+            .reduce((s, ev) => s + (Number(ev.delta) || 0), 0) * kgPerBale
         : 0;
       const prodSinceKg = prodAfterDayKg + prodSameDayAfterCalKg;
       const outSinceKg = (state.timbanganHistory || [])
@@ -2164,8 +2245,8 @@ function renderDashTimbangan() {
         .reduce((s, d) => s + (Number(d.berat_kg) || 0), 0);
       const gudangSaldoKg = Math.max(0, (Number(gudangCal.stok_awal_kg) || 0) + prodSinceKg - outSinceKg - dmgSinceKg);
       const gudangSaldoTon = (gudangSaldoKg / 1000).toFixed(1);
-      const gudangSaldoBales = Math.round(gudangSaldoKg / 800);
-      gudangSaldoHtml = `<strong style="font-size:16px;color:#0f172a;">${gudangSaldoTon} Ton</strong> <span class="muted" style="font-size:11px;">(~${gudangSaldoBales} Bale • sejak ${escapeHtml(gudangCal.tanggal)})</span>`;
+      const gudangSaldoBales = kgPerBale > 0 ? Math.round(gudangSaldoKg / kgPerBale) : 0;
+      gudangSaldoHtml = `<strong style="font-size:16px;color:#0f172a;">${gudangSaldoTon} Ton</strong> <span class="muted" style="font-size:11px;">(${kgPerBale > 0 ? `~${gudangSaldoBales} Bale • ` : ""}${escapeHtml(baleWeightTag)} • sejak ${escapeHtml(gudangCal.tanggal)})</span>`;
     }
     const gudangCalBtnHtml = isAdmin()
       ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openGudangCalModal()" style="padding:3px 8px;font-size:11px;">📍 ${gudangCal ? "Update Patokan" : "Set Patokan Gudang"}</button> <button type="button" class="btn btn-ghost btn-sm" onclick="openDamagedBaleModal()" style="padding:3px 8px;font-size:11px;">⚠️ + Bale Rusak</button>`
@@ -2238,7 +2319,7 @@ function renderDashTimbangan() {
       for (const r of allSummaryRows) {
         if (!r.tanggal) continue;
         dateSet.add(r.tanggal);
-        outByDate.set(r.tanggal, (outByDate.get(r.tanggal) || 0) + Math.round((Number(r.rdf_out_kg) || 0) / 800));
+        outByDate.set(r.tanggal, (outByDate.get(r.tanggal) || 0) + (kgPerBale > 0 ? Math.round((Number(r.rdf_out_kg) || 0) / kgPerBale) : 0));
       }
       const labels = Array.from(dateSet).sort();
       dashChartInstances.gudangBale = new Chart($("chartGudangBale"), {
@@ -2247,7 +2328,7 @@ function renderDashTimbangan() {
           labels,
           datasets: [
             { label: "Bale Produksi", data: labels.map((d) => prodByDate.get(d) || 0), backgroundColor: "#10b981", borderRadius: 4 },
-            { label: "Bale Terkirim (Est. 800kg)", data: labels.map((d) => outByDate.get(d) || 0), backgroundColor: "#2563eb", borderRadius: 4 },
+            { label: `Bale Terkirim (${kgPerBale > 0 ? `${Math.round(kgPerBale)} kg/bale aktual` : "belum ada data rit"})`, data: labels.map((d) => outByDate.get(d) || 0), backgroundColor: "#2563eb", borderRadius: 4 },
           ],
         },
         options: {
@@ -2265,14 +2346,14 @@ function renderDashTimbangan() {
     const lineRows = allMerged.filter((r) => String(r.line) === ln);
     const inKg = lineRows.reduce((s, r) => s + (Number(r.input_kg) || 0), 0);
     const inRit = lineRows.reduce((s, r) => s + (Number(r.input_rit) || 0), 0);
-    const estMinBale = Math.round((inKg * 0.65) / 800);
-    const estMaxBale = Math.round((inKg * 0.70) / 800);
+    const estMinBale = kgPerBale > 0 ? Math.round((inKg * 0.65) / kgPerBale) : 0;
+    const estMaxBale = kgPerBale > 0 ? Math.round((inKg * 0.70) / kgPerBale) : 0;
     const estRdfMidTon = ((inKg * 0.675) / 1000).toFixed(1);
 
     const actBales = baleFiltered
       .filter((r) => String(r.line || "1") === ln)
       .reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
-    const actKg = actBales * 800;
+    const actKg = actBales * kgPerBale;
     const processedEstKg = Math.round(actKg / 0.675);
     const deltaBunkerKg = inKg - processedEstKg;
     const deltaTon = (deltaBunkerKg / 1000).toFixed(1);
@@ -2291,7 +2372,7 @@ function renderDashTimbangan() {
       const baleSince = (state.baleHistory || [])
         .filter((r) => String(r.line || "1") === ln && r.tanggal >= cal.tanggal && r.tanggal <= refEnd)
         .reduce((s, r) => s + (Number(r.total_bale) || 0), 0);
-      const procSince = Math.round((baleSince * 800) / 0.675);
+      const procSince = Math.round((baleSince * kgPerBale) / 0.675);
       const dmgAddKg = (state.damagedBales || []).reduce((sum, d) => {
         if (!d.tanggal || d.tanggal < cal.tanggal || d.tanggal > refEnd) return sum;
         const linesArr = String(d.active_lines || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -2366,7 +2447,7 @@ function renderDashCharts() {
     const totalBaleAll = (baleRows || []).reduce((s, b) => s + (Number(b.total_bale) || 0), 0);
     const avgBalePerHour = totalProdMin > 0 ? totalBaleAll / (totalProdMin / 60) : 0;
     const estLostBales = avgBalePerHour > 0 ? Math.round((blockingMin / 60) * avgBalePerHour) : 0;
-    const estLostTons = (estLostBales * 0.8).toFixed(1);
+    const estLostTons = (estLostBales * getActualTonPerBale()).toFixed(1);
 
     execEl.innerHTML = `
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
@@ -2382,7 +2463,7 @@ function renderDashCharts() {
         <div style="font-size:18px;font-weight:700;color:#ef4444;">${formatDuration(blockingMin)}</div>
       </div>
       <div style="background:var(--bg-muted,#f8fafc);padding:10px 12px;border-radius:8px;border:1px solid var(--border,#e2e8f0);">
-        <div class="muted" style="font-size:11px;">Est. Potensi Hilang <span class="info-tip" data-tip="Estimasi output yang hilang akibat Downtime Hambat Produksi berdasarkan rata-rata Bale/jam (asumsi 1 bale = 800 kg)">i</span></div>
+        <div class="muted" style="font-size:11px;">Est. Potensi Hilang <span class="info-tip" data-tip="Estimasi output yang hilang akibat Downtime Hambat Produksi berdasarkan rata-rata Bale/jam &amp; berat bale aktual jembatan timbang (24 bale/rit)">i</span></div>
         <div style="font-size:18px;font-weight:700;color:#d97706;">${avgBalePerHour > 0 ? `~${estLostTons} Ton (${estLostBales} Bale)` : "-"}</div>
       </div>
     `;
@@ -3506,10 +3587,11 @@ function renderAdminDashboard() {
   $("dashKpiOpen").textContent = openCount;
   $("dashKpiDowntime").textContent = formatDuration(mergedDowntimeMin);
   $("dashKpiAvg").textContent = formatDuration(avgMinutes);
-  const totalTons = (totalBale * 0.8).toFixed(1);
-  const tonRate = (Number(baleRate) * 0.8).toFixed(1);
+  const _kpiBaleInfo = getActualBaleWeightInfo();
+  const totalTons = (totalBale * _kpiBaleInfo.tonPerBale).toFixed(1);
+  const tonRate = (Number(baleRate) * _kpiBaleInfo.tonPerBale).toFixed(1);
   if ($("dashKpiBale")) $("dashKpiBale").textContent = `${totalBale} Bale`;
-  if ($("dashKpiTonnage")) $("dashKpiTonnage").textContent = `${totalTons} Ton (800 kg/bale)`;
+  if ($("dashKpiTonnage")) $("dashKpiTonnage").textContent = _kpiBaleInfo.kgPerBale > 0 ? `${totalTons} Ton (${Math.round(_kpiBaleInfo.kgPerBale)} kg/bale aktual)` : `- (belum ada rit RDF)`;
   if ($("dashKpiProdNet")) $("dashKpiProdNet").textContent = formatDuration(prodNetMin);
   if ($("dashKpiProdGross")) $("dashKpiProdGross").textContent = formatDuration(prodGrossMin);
   if ($("dashKpiAvail")) $("dashKpiAvail").textContent = availPct !== null ? `${availPct}%` : "-";
@@ -3748,7 +3830,7 @@ $("dashCopyWaBtn")?.addEventListener("click", async () => {
 
   const baleRows = getFilteredBaleHistory();
   const totalBale = baleRows.reduce((acc, b) => acc + (Number(b.total_bale) || 0), 0);
-  const totalTons = (totalBale * 0.8).toFixed(1);
+  const totalTons = (totalBale * getActualTonPerBale()).toFixed(1);
   const baleByLine = ["1", "2", "3"]
     .map((ln) => {
       const sum = baleRows
@@ -4737,7 +4819,8 @@ window.openDamagedBaleModal = function openDamagedBaleModal() {
   if (!isAdmin()) return;
   if ($("dbTanggal")) $("dbTanggal").value = getLocalDateStr();
   if ($("dbJumlahBale")) $("dbJumlahBale").value = "1";
-  if ($("dbTonPreview")) $("dbTonPreview").textContent = "= 0.8 Ton (800 kg/bale)";
+  const _dbInfo = getActualBaleWeightInfo();
+  if ($("dbTonPreview")) $("dbTonPreview").textContent = _dbInfo.kgPerBale > 0 ? `= ${_dbInfo.tonPerBale.toFixed(2)} Ton (${Math.round(_dbInfo.kgPerBale)} kg/bale aktual)` : "= - (belum ada rit RDF)";
   if ($("dbCatatan")) $("dbCatatan").value = "";
   $("damagedBaleModal")?.classList.remove("hidden");
 };
@@ -4746,14 +4829,15 @@ $("closeDamagedBaleBtn")?.addEventListener("click", closeDamagedBaleModal);
 $("cancelDamagedBaleBtn")?.addEventListener("click", closeDamagedBaleModal);
 $("dbJumlahBale")?.addEventListener("input", () => {
   const n = Number($("dbJumlahBale").value) || 0;
-  if ($("dbTonPreview")) $("dbTonPreview").textContent = `= ${(n * 0.8).toFixed(1)} Ton (${n * 800} kg)`;
+  const _dbInfo = getActualBaleWeightInfo();
+  if ($("dbTonPreview")) $("dbTonPreview").textContent = _dbInfo.kgPerBale > 0 ? `= ${(n * _dbInfo.tonPerBale).toFixed(1)} Ton (${Math.round(n * _dbInfo.kgPerBale)} kg • ${Math.round(_dbInfo.kgPerBale)} kg/bale aktual)` : "= - (belum ada rit RDF)";
 });
 $("damagedBaleForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!isAdmin()) return;
   const tanggal = $("dbTanggal").value;
   const jumlah_bale = Math.max(1, Math.round(Number($("dbJumlahBale").value) || 0));
-  const berat_kg = jumlah_bale * 800;
+  const berat_kg = Math.round(jumlah_bale * getActualKgPerBale());
   const activeArr = Array.from(document.querySelectorAll('#dbActiveLinesGroup input[type="checkbox"]:checked')).map((cb) => cb.value);
   if (activeArr.length === 0) {
     showToast("Pilih minimal 1 bunker aktif.");
@@ -4805,13 +4889,15 @@ $("bcZeroBtn")?.addEventListener("click", () => {
 $("bcStokTon")?.addEventListener("input", () => {
   const ton = Number($("bcStokTon").value);
   if ($("bcStokBale") && Number.isFinite(ton)) {
-    $("bcStokBale").value = String(Math.round((ton * 1000) / 800));
+    const _bcKg = getActualKgPerBale();
+    $("bcStokBale").value = _bcKg > 0 ? String(Math.round((ton * 1000) / _bcKg)) : "0";
   }
 });
 $("bcStokBale")?.addEventListener("input", () => {
   const bale = Number($("bcStokBale").value);
   if ($("bcStokTon") && Number.isFinite(bale)) {
-    $("bcStokTon").value = String(Number((bale * 0.8).toFixed(1)));
+    const _bcTon = getActualTonPerBale();
+    $("bcStokTon").value = _bcTon > 0 ? String(Number((bale * _bcTon).toFixed(1))) : "0";
   }
 });
 
@@ -5700,7 +5786,7 @@ function renderGanttInspector(key, isPinned = false) {
       return `<span class="inspector-chip"><strong>+${ev.delta}</strong> @ ${escapeHtml(tStr)}</span>`;
     })
     .join("");
-  const tons = (item.total * 0.8).toFixed(1);
+  const tons = (item.total * getActualTonPerBale()).toFixed(1);
   el.innerHTML = `
     <div style="flex:1;min-width:240px;">
       <div>
@@ -5830,7 +5916,7 @@ function renderDashBaleTimeline(shouldAutoScroll = false) {
   for (const ln of visibleLines) {
     const lnEvs = eventsByLine[ln] || [];
     const lnTotal = lnEvs.reduce((s, e) => s + e.delta, 0);
-    const lnTons = (lnTotal * 0.8).toFixed(1);
+    const lnTons = (lnTotal * getActualTonPerBale()).toFixed(1);
 
     // Production session bands
     let bandsHtml = "";
@@ -5960,7 +6046,7 @@ function renderDashBaleTimeline(shouldAutoScroll = false) {
       <div class="bale-gantt-total-row">
         <div class="bale-gantt-label">
           <div class="bale-gantt-label-title">Total</div>
-          <div class="bale-gantt-label-sub">${grandTotal} Bale • ${(grandTotal * 0.8).toFixed(1)} T</div>
+          <div class="bale-gantt-label-sub">${grandTotal} Bale • ${(grandTotal * getActualTonPerBale()).toFixed(1)} T</div>
         </div>
         <div class="bale-gantt-track" style="width:${trackPx}px;min-width:calc(100% - 138px);">
           ${gridLinesHtml}${totalChipsHtml}
@@ -5998,7 +6084,8 @@ function renderDashBaleTimeline(shouldAutoScroll = false) {
 
   if (sumEl) {
     const totalBale = filteredEvents.reduce((s, e) => s + e.delta, 0);
-    const totalTons = (totalBale * 0.8).toFixed(1);
+    const _tlBaleInfo = getActualBaleWeightInfo();
+    const totalTons = (totalBale * _tlBaleInfo.tonPerBale).toFixed(1);
     const firstEvTs = filteredEvents.length > 0 ? filteredEvents[0].ts : null;
     const lastEvTs = filteredEvents.length > 0 ? filteredEvents[filteredEvents.length - 1].ts : null;
     const activeRangeStr = firstEvTs && lastEvTs
@@ -6034,7 +6121,7 @@ function renderDashBaleTimeline(shouldAutoScroll = false) {
       <div class="bale-timeline-stat">
         <div class="bale-timeline-stat-label">Total Bale di Timeline</div>
         <div class="bale-timeline-stat-val">+${totalBale} Bale</div>
-        <div class="muted" style="font-size:11px;">${totalTons} Ton (800 kg/bale)</div>
+        <div class="muted" style="font-size:11px;">${_tlBaleInfo.kgPerBale > 0 ? `${totalTons} Ton (${Math.round(_tlBaleInfo.kgPerBale)} kg/bale aktual)` : `- (belum ada rit RDF)`}</div>
       </div>
       <div class="bale-timeline-stat">
         <div class="bale-timeline-stat-label">Rentang Jam Keluar Bale</div>
@@ -6087,7 +6174,7 @@ function renderDashBaleTimeline(shouldAutoScroll = false) {
               <td class="mono">${s.l2 > 0 ? `<strong>+${s.l2}</strong>` : `<span class="muted">0</span>`}</td>
               <td class="mono">${s.l3 > 0 ? `<strong>+${s.l3}</strong>` : `<span class="muted">0</span>`}</td>
               <td class="mono" style="font-size:11.5px;">${escapeHtml(exactTimes)}</td>
-              <td class="mono"><strong>+${s.total}</strong> <span class="muted">(${(s.total * 0.8).toFixed(1)} T)</span></td>
+              <td class="mono"><strong>+${s.total}</strong> <span class="muted">(${(s.total * getActualTonPerBale()).toFixed(1)} T)</span></td>
               <td class="mono"><strong>${s.cum} Bale</strong></td>
             </tr>
           `;
