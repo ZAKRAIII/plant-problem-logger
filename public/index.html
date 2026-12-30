@@ -490,7 +490,7 @@
           <strong class="kpi-value" id="dashKpiAvg">0 mnt</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Total Bale RDF <span class="info-tip" data-tip="Akumulasi output bale & estimasi tonase (asumsi 1 bale = 800 kg) pada periode filter aktif">i</span></span>
+          <span class="kpi-label">Total Bale RDF <span class="info-tip" data-tip="Akumulasi output bale & estimasi tonase (berat bale aktual jembatan timbang, 24 bale/rit) pada periode filter aktif">i</span></span>
           <strong class="kpi-value" id="dashKpiBale">0 Bale</strong>
           <span class="muted" style="font-size:11px;" id="dashKpiTonnage">- (menunggu data rit RDF)</span>
         </div>
@@ -500,7 +500,7 @@
           <span class="muted" style="font-size:11px;">Bruto: <span id="dashKpiProdGross">0 mnt</span></span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Availability / Produktivitas <span class="info-tip" data-tip="Persentase waktu produksi efektif terhadap total jam produksi gross serta rata-rata Bale & Ton per jam (800 kg/bale)">i</span></span>
+          <span class="kpi-label">Availability / Produktivitas <span class="info-tip" data-tip="Persentase waktu produksi efektif terhadap total jam produksi gross serta rata-rata Bale & Ton per jam (berat bale aktual jembatan timbang, 24 bale/rit)">i</span></span>
           <strong class="kpi-value" id="dashKpiAvail">-</strong>
           <span class="muted" style="font-size:11px;" id="dashKpiBaleRate">0 Bale/jam • 0.0 Ton/jam</span>
         </div>
@@ -621,7 +621,7 @@
           <div id="dashTimbanganCard" class="card">
         <div class="card-header">
           <div>
-            <h3>⚖️ Mass Balance &amp; Input Timbangan <span class="info-tip" data-tip="Perbandingan Input Sampah dari Timbangan terhadap Output Bale SCADA (asumsi residu 30-35%, 1 bale = 800 kg) serta estimasi perubahan stok bunker">i</span></h3>
+            <h3>⚖️ Mass Balance &amp; Input Timbangan <span class="info-tip" data-tip="Perbandingan Input Sampah dari Timbangan terhadap Output Bale SCADA (asumsi residu 30-35%, berat bale aktual jembatan timbang 24 bale/rit) serta estimasi perubahan stok bunker">i</span></h3>
             <span class="muted" id="timbanganUpdatedAt">Belum dimuat</span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -636,9 +636,9 @@
               <tr>
                 <th>Line</th>
                 <th>Input Timbangan <span class="info-tip" data-tip="Total berat sampah masuk dari Timbangan untuk Line ini (kg ÷ 1.000 = Ton)">i</span></th>
-                <th>Potensi RDF (65–70%) <span class="info-tip" data-tip="Input Timbangan × 67.5% (tengah dari 65%–70% setelah residu 30%–35%), dibagi 800 kg/bale">i</span></th>
-                <th>Aktual Output Bale <span class="info-tip" data-tip="Total Bale dari SCADA/aplikasi × 800 kg (0.8 Ton/bale)">i</span></th>
-                <th>Est. Sampah Terolah <span class="info-tip" data-tip="(Aktual Output Bale × 800 kg) ÷ 0.675 — estimasi sampah mentah yang habis terolah">i</span></th>
+                <th>Potensi RDF (65–70%) <span class="info-tip" data-tip="Input Timbangan × 67.5% (tengah dari 65%–70% setelah residu 30%–35%), dibagi berat bale aktual (kg RDF ÷ (rit × 24))">i</span></th>
+                <th>Aktual Output Bale <span class="info-tip" data-tip="Total Bale dari SCADA/aplikasi × berat bale aktual jembatan timbang (24 bale/rit)">i</span></th>
+                <th>Est. Sampah Terolah <span class="info-tip" data-tip="(Aktual Output Bale × berat bale aktual) ÷ 0.675 — estimasi sampah mentah yang habis terolah">i</span></th>
                 <th>Δ Bunker Harian <span class="info-tip" data-tip="Input Timbangan − Est. Sampah Terolah (+ berarti stok bunker bertambah, − berarti memakai stok lama)">i</span></th>
                 <th>Saldo Bunker <span class="info-tip" data-tip="Stok Awal Kalibrasi + Akumulasi Input − Est. Sampah Terolah sejak tanggal kalibrasi terakhir">i</span></th>
                 <th>Yield Rate <span class="info-tip" data-tip="(Aktual Output Bale kg ÷ Input Timbangan kg) × 100% — target ideal 65%–70% pada periode ≥ 7 hari">i</span></th>
@@ -2351,7 +2351,7 @@
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="app.js?v=20261230a"></script>
   <script src="lab-sheets.js?v=20261221c"></script>
-  <script src="report.js?v=20261230a"></script>
-  <script src="dash-report.js?v=20261221c"></script>
+  <script src="report.js?v=20261230b"></script>
+  <script src="dash-report.js?v=20261230a"></script>
 </body>
 </html>

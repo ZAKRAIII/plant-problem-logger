@@ -202,8 +202,13 @@
       });
     const openCount = periodProblems.filter((l) => !l.jam_problem_selesai).length;
 
+    const _drBaleInfo = typeof getActualBaleWeightInfo === "function"
+      ? getActualBaleWeightInfo()
+      : { kgPerBale: 0, tonPerBale: 0 };
     if (el("drKpiBale")) el("drKpiBale").textContent = `${totBale} Bale`;
-    if (el("drKpiTonnage")) el("drKpiTonnage").textContent = `${(totBale * 0.8).toFixed(1)} Ton (800 kg/bale)`;
+    if (el("drKpiTonnage")) el("drKpiTonnage").textContent = _drBaleInfo.kgPerBale > 0
+      ? `${(totBale * _drBaleInfo.tonPerBale).toFixed(1)} Ton (${Math.round(_drBaleInfo.kgPerBale)} kg/bale aktual)`
+      : `- (belum ada rit RDF)`;
     if (el("drKpiGross")) el("drKpiGross").textContent = fmtDur(totGrossMin);
     if (el("drKpiDowntime")) el("drKpiDowntime").textContent = fmtDur(totDtMin);
     if (el("drKpiNet")) el("drKpiNet").textContent = fmtDur(totNetMin);

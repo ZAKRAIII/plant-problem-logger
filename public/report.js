@@ -1119,7 +1119,10 @@
       setCellText(xmlDoc, tbls[2], 3, 2, fmtValUnit(d.sampahDiolah, "ton"));
       setCellText(xmlDoc, tbls[2], 4, 2, fmtValUnit(d.stokBunkerTon, "ton"));
       setCellText(xmlDoc, tbls[2], 5, 2, fmtValUnit(d.totalBale, "bale"));
-      setCellText(xmlDoc, tbls[2], 6, 2, `${d.estRdfTon > 0 ? d.estRdfTon : "-"} ton (1 bale = 0,8 ton)`);
+      const _baleKgTxt = typeof getActualKgPerBale === "function" && getActualKgPerBale() > 0
+        ? `1 bale = ${Math.round(getActualKgPerBale())} kg aktual`
+        : "berat aktual jembatan timbang, 24 bale/rit";
+      setCellText(xmlDoc, tbls[2], 6, 2, `${d.estRdfTon > 0 ? d.estRdfTon : "-"} ton (${_baleKgTxt})`);
       setCellText(xmlDoc, tbls[2], 7, 2, fmtValUnit(d.residuTon, "ton"));
       setCellText(xmlDoc, tbls[2], 8, 2, d.moistureSummary || "- %");
       setCellText(xmlDoc, tbls[2], 9, 2, d.stokGudangStr);
