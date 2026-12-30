@@ -176,7 +176,7 @@
             <tr>
               <td class="mono">${dt}</td>
               <td>Line ${ln}</td>
-              <td class="mono"><strong>${bale}</strong> (${(bale * 0.8).toFixed(1)} T)</td>
+              <td class="mono"><strong>${bale}</strong> (${(bale * (typeof getActualTonPerBale === "function" ? getActualTonPerBale() : 0)).toFixed(1)} T)</td>
               <td class="mono">${fmtDur(grossMin)}</td>
               <td class="mono">${fmtDur(dtMin)}</td>
               <td class="mono"><strong>${fmtDur(netMin)}</strong></td>
