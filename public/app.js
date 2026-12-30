@@ -890,6 +890,15 @@ function formatBaleWeightTag(info) {
   return `${Math.round(info.kgPerBale)} kg/bale • ${srcLabel}`;
 }
 
+function getScadaApiBase() {
+  const host = String(location.hostname || "").toLowerCase();
+  const port = String(location.port || "");
+  if (port === "3001" || host === "localhost" || host === "127.0.0.1" || /^192\.168\./.test(host) || /^10\./.test(host)) {
+    return "";
+  }
+  return String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+}
+
 async function supabaseFetchAll(path, maxRows = 10000) {
   const pageSize = 1000;
   const all = [];
@@ -2088,7 +2097,7 @@ async function loadTimbanganData(forceRefresh = false) {
   if (!isAdmin() && !hasPermit("manage_timbangan")) return;
   const btn = $("refreshTimbanganBtn");
   const updEl = $("timbanganUpdatedAt");
-  const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  const base = getScadaApiBase();
   if (btn) {
     btn.disabled = true;
     btn.textContent = "Memuat...";
@@ -4725,7 +4734,7 @@ window.fillProdSimPreset = function (preset) {
 };
 
 $("runProdSimBtn")?.addEventListener("click", async () => {
-  const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  const base = getScadaApiBase();
   const resBox = $("simResultBox");
   const payload = {
     initialRunning: $("simInitialState").value === "running",
@@ -5110,7 +5119,7 @@ async function loadScadaOutputBall(forceRefresh = false) {
   const btnEl = $("scadaRefreshBtn");
   if (!valEl || !timeEl) return;
 
-  const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  const base = getScadaApiBase();
   const endpoint = `${base}/api/scada${forceRefresh ? "?refresh=1" : ""}`;
 
   if (btnEl) {
@@ -5329,7 +5338,7 @@ function renderScadaAutoBaleBtn() {
     const next = !isScadaAutoBaleEnabled(ln);
     localStorage.setItem(`scada_auto_bale_${ln}`, next ? "true" : "false");
     renderScadaAutoBaleBtn();
-    const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+    const base = getScadaApiBase();
     try {
       await fetch(`${base}/api/scada/auto-bale`, {
         method: "POST",
@@ -6308,7 +6317,7 @@ function mergeBaleTimelineEvents(...lists) {
 
 async function fetchScadaEndpoint(pathAndQuery, timeoutMs = 8000) {
   const bases = [];
-  const cfgBase = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+  const cfgBase = getScadaApiBase();
   if (
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
     window.location.port === "3001"
