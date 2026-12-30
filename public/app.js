@@ -876,7 +876,9 @@ function getActualBaleWeightInfo(rowsOverride = null) {
     const kgPerBale = hKg / (hRit * BALES_PER_RIT);
     return { kgPerBale, tonPerBale: kgPerBale / 1000, totalKg: hKg, totalRit: hRit, totalBales: hRit * BALES_PER_RIT, source: "historis" };
   }
-  return { kgPerBale: 0, tonPerBale: 0, totalKg: 0, totalRit: 0, totalBales: 0, source: "missing" };
+  // Jika belum ada pengiriman RDF Indocement pada periode terpilih (masih produksi),
+  // gunakan estimasi ~800 kg/bale (bila histori ada, tetap bisa dibedakan lewat label).
+  return { kgPerBale: 800, tonPerBale: 0.8, totalKg: 0, totalRit: 0, totalBales: 0, source: "estimasi" };
 }
 
 function getActualKgPerBale(rowsOverride = null) {
@@ -888,7 +890,7 @@ function getActualTonPerBale(rowsOverride = null) {
 }
 
 function formatBaleWeightTag(info) {
-  if (!info || !info.kgPerBale) return "belum ada data rit RDF";
+  if (!info || !info.kgPerBale || info.source === "estimasi") return "~800 kg/bale • estimasi";
   const srcLabel = info.source === "periode" ? "aktual periode" : "aktual histori";
   return `${Math.round(info.kgPerBale)} kg/bale • ${srcLabel}`;
 }
@@ -6826,9 +6828,9 @@ function buildCatatanRdfWaText() {
   const baleWeightInfo = getActualBaleWeightInfo(allSummaryRows);
   const kgPerBale = baleWeightInfo.kgPerBale || 0;
   if ($("crdfBaleKgHint")) {
-    $("crdfBaleKgHint").textContent = kgPerBale > 0
-      ? `Bale: ${Math.round(kgPerBale)} kg/bale (${baleWeightInfo.source})`
-      : "Belum ada data rit RDF Indocement";
+    $("crdfBaleKgHint").textContent = baleWeightInfo.source === "estimasi"
+      ? "Bale: ~800 kg/bale (estimasi produksi)"
+      : `Bale: ${Math.round(kgPerBale)} kg/bale (${baleWeightInfo.source})`;
   }
 
   const periodLabel = dFrom === dTo
