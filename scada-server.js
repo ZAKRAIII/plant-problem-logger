@@ -278,8 +278,8 @@ function queryBaleEvents({ from = "", to = "", line = "all", limit = 20000 } = {
 function getScadaTonPerBale() {
   const out = cachedTimbangan && cachedTimbangan.outputs;
   if (!out) return null;
-  const kg = Number(out.rdfKg) || 0;
-  const rit = Number(out.rdfRit) || 0;
+  const kg = Number(out.rdfIndocementKg) || 0;
+  const rit = Number(out.rdfIndocementRit) || 0;
   if (kg <= 0 || rit <= 0) return null;
   return (kg / (rit * 24)) / 1000;
 }
@@ -1258,16 +1258,19 @@ async function scrapeTimbangan() {
     const mDwell = text.match(/Rata-rata Dwelling Time\s*\n\s*([\d.,]+)\s*Min/i);
     const produkStart = text.indexOf("PRODUK");
     const produkBlock = produkStart !== -1 ? text.slice(produkStart, produkStart + 900) : "";
-    const matchProdukTotal = (secName) => {
+    const matchProdukRow = (secName, rowLabel) => {
       const secMatch = produkBlock.match(
         new RegExp(`(?:^|\\n)${secName}\\s*\\nProduk\\tKg\\tRit\\s*\\n([\\s\\S]*?)(?=\\n(?:Residu|RDF|Lainnya)\\s*\\nProduk\\tKg\\tRit|\\n(?:Distribusi|Penerimaan|Riwayat)\\b|$)`, "i")
       );
       if (!secMatch) return { kg: 0, rit: 0 };
-      const m = secMatch[1].match(/Total\s*\t\s*([\d.]+)\s*\t\s*(\d+)/i);
+      const m = secMatch[1].match(new RegExp(`(?:^|\\n)\\s*${rowLabel}\\s*\\t\\s*([\\d.]+)\\s*\\t\\s*(\\d+)`, "i"));
       return m ? { kg: numId(m[1]), rit: Number(m[2]) || 0 } : { kg: 0, rit: 0 };
     };
+    const matchProdukTotal = (secName) => matchProdukRow(secName, "Total");
     const residuRes = matchProdukTotal("Residu");
     const rdfRes = matchProdukTotal("RDF");
+    // Rasio 1 rit = 24 bale hanya berlaku untuk RDF Indocement
+    const rdfIndoRes = matchProdukRow("RDF", "RDF\\s+Indocement");
     const lainnyaRes = matchProdukTotal("Lainnya");
 
     return {
@@ -1283,7 +1286,9 @@ async function scrapeTimbangan() {
         residuKg: residuRes.kg,
         residuRit: residuRes.rit,
         rdfKg: rdfRes.kg,
-        rdfRit: rdfRes.rit,
+        rdfRit: rdfIndoRes.rit,
+        rdfIndocementKg: rdfIndoRes.kg,
+        rdfIndocementRit: rdfIndoRes.rit,
         b3Kg: lainnyaRes.kg,
         b3Rit: lainnyaRes.rit,
       },
