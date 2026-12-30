@@ -426,6 +426,9 @@ function applyRoleUI() {
     if ($("dashCopyWaBtn")) {
       $("dashCopyWaBtn").classList.toggle("hidden", !hasGuestPermit("view_wa_report"));
     }
+    if ($("dashCatatanRdfBtn")) {
+      $("dashCatatanRdfBtn").classList.toggle("hidden", !hasGuestPermit("view_wa_report"));
+    }
     if ($("dashExportCsvBtn")) {
       $("dashExportCsvBtn").classList.toggle("hidden", !hasGuestPermit("view_export_csv"));
     }
@@ -6740,6 +6743,224 @@ function initLogFormComboboxes() {
     attachSearchableCombobox($(id));
   });
 }
+
+// ============================================================
+// Generate Catatan Tim RDF (Format WhatsApp) + Preview Modal
+// ============================================================
+function fmtJamMenitLong(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (h > 0 && rem > 0) return `${h} jam ${String(rem).padStart(2, "0")} menit`;
+  if (h > 0) return `${h} jam`;
+  return `${rem} menit`;
+}
+
+function fmtIdDateShort(isoStr) {
+  if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return isoStr || "-";
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const [y, m, d] = isoStr.split("-");
+  return `${Number(d)} ${months[Number(m) - 1] || m} ${y}`;
+}
+
+function fmtTonExactId(kg) {
+  return ((Number(kg) || 0) / 1000).toLocaleString("id-ID", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  });
+}
+
+function buildCatatanRdfWaText() {
+  const dFrom = $("dashFilterFrom")?.value || getLocalDateStr();
+  const dTo = $("dashFilterTo")?.value || dFrom;
+  const lineFilter = $("dashFilterLine")?.value || "all";
+  const shiftFilter = $("dashFilterShift")?.value || "all";
+  const todayStr = getLocalDateStr();
+
+  const bucketKg = Math.max(1, Number($("crdfBucketKg")?.value) || 850);
+  const lindiPct = Math.max(0, Math.min(90, Number($("crdfLindiPct")?.value) || 0));
+  const residuPct = Math.max(0, Math.min(90, Number($("crdfResiduPct")?.value) || 0));
+  const totalLossPct = lindiPct + residuPct;
+  const yieldFraction = Math.max(0.05, (100 - totalLossPct) / 100);
+
+  if ($("crdfFormulaHint")) {
+    $("crdfFormulaHint").innerHTML = `<strong>Yield RDF:</strong> ${(yieldFraction * 100).toFixed(1).replace(".", ",")}% <span class="muted">(Loss ${totalLossPct.toFixed(1).replace(".", ",")}%)</span>`;
+  }
+
+  // Merge timbangan DB + live today
+  const byDateLine = new Map();
+  for (const r of (state.timbanganHistory || [])) {
+    if (dFrom && r.tanggal < dFrom) continue;
+    if (dTo && r.tanggal > dTo) continue;
+    byDateLine.set(`${r.tanggal}|${r.line}`, r);
+  }
+  const live = state.timbanganLive;
+  if (live && (!dFrom || todayStr >= dFrom) && (!dTo || todayStr <= dTo)) {
+    for (const ln of ["1", "2", "3"]) {
+      byDateLine.set(`${todayStr}|${ln}`, {
+        tanggal: todayStr,
+        line: ln,
+        input_kg: live.lines?.[ln]?.kg || 0,
+        input_rit: live.lines?.[ln]?.rit || 0,
+      });
+    }
+    byDateLine.set(`${todayStr}|ALL`, {
+      tanggal: todayStr,
+      line: "ALL",
+      input_kg: live.totalKg || 0,
+      input_rit: live.totalRit || 0,
+      rdf_out_kg: live.outputs?.rdfKg || 0,
+      rdf_out_rit: live.outputs?.rdfRit || 0,
+    });
+  }
+  const allMerged = Array.from(byDateLine.values());
+  const allSummaryRows = allMerged.filter((r) => String(r.line) === "ALL");
+  const totalInKg = allSummaryRows.reduce((s, r) => s + (Number(r.input_kg) || 0), 0);
+  const inByLine = { "1": 0, "2": 0, "3": 0 };
+  for (const ln of ["1", "2", "3"]) {
+    inByLine[ln] = allMerged
+      .filter((r) => String(r.line) === ln)
+      .reduce((s, r) => s + (Number(r.input_kg) || 0), 0);
+  }
+
+  const baleWeightInfo = getActualBaleWeightInfo(allSummaryRows);
+  const kgPerBale = baleWeightInfo.kgPerBale || 0;
+  if ($("crdfBaleKgHint")) {
+    $("crdfBaleKgHint").textContent = kgPerBale > 0
+      ? `Bale: ${Math.round(kgPerBale)} kg/bale (${baleWeightInfo.source})`
+      : "Belum ada data rit RDF Indocement";
+  }
+
+  const periodLabel = dFrom === dTo
+    ? fmtIdDateShort(dFrom)
+    : `${fmtIdDateShort(dFrom)} – ${fmtIdDateShort(dTo)}`;
+
+  const linesOut = [
+    `Catatan tim RDF operasional ${periodLabel}:`,
+    ``,
+    `Total sampah masuk: ${fmtTonExactId(totalInKg)} ton`,
+    `Line 3: ${fmtTonExactId(inByLine["3"])} ton`,
+    `Line 2: ${fmtTonExactId(inByLine["2"])} ton`,
+    `Line 1: ${fmtTonExactId(inByLine["1"])} ton`,
+  ];
+
+  const isCal0024 = shiftFilter === "00_24";
+  const winStartMs = new Date(`${dFrom}T00:00:00`).getTime();
+  const winEndMs = new Date(`${dTo}T23:59:59.999`).getTime();
+  const baleRowsAll = getFilteredBaleHistory();
+  const prodRowsAll = getFilteredProdSessions();
+  const logRowsAll = (state.logs || []).filter((l) => {
+    if (isCal0024) {
+      return calcClippedWindowMin(l.tanggal_problem_masuk, l.jam_problem_masuk, l.tanggal_problem_selesai, l.jam_problem_selesai, winStartMs, winEndMs) > 0;
+    }
+    if (dFrom && l.tanggal_problem_masuk < dFrom) return false;
+    if (dTo && l.tanggal_problem_masuk > dTo) return false;
+    if (shiftFilter !== "all" && l.shift && String(l.shift) !== shiftFilter) return false;
+    return true;
+  });
+
+  const orderLines = lineFilter !== "all" && ["1", "2", "3"].includes(lineFilter)
+    ? [lineFilter]
+    : ["3", "2", "1"];
+
+  for (const ln of orderLines) {
+    const lnBale = baleRowsAll
+      .filter((b) => String(b.line || "1") === ln)
+      .reduce((s, b) => s + (Number(b.total_bale) || 0), 0);
+    const lnProdSessions = prodRowsAll.filter((s) => String(s.line) === ln);
+    const lnLogs = logRowsAll.filter((l) => String(l.line) === ln);
+
+    // Lewati Line 2 (atau line kosong) jika tidak ada aktivitas sama sekali saat filter "all"
+    if (lineFilter === "all" && lnBale === 0 && lnProdSessions.length === 0 && lnLogs.length === 0 && ln === "2") {
+      continue;
+    }
+
+    const grossMin = lnProdSessions.reduce((acc, s) => {
+      if (isCal0024) {
+        return acc + calcClippedWindowMin(s.tanggal, s.waktu_mulai, s.waktu_selesai ? s.tanggal : "", s.waktu_selesai, winStartMs, winEndMs);
+      }
+      if (shiftFilter !== "all" && !s.shift) return acc + getShiftOverlapMinutes(s, shiftFilter);
+      return acc + getProdSessionMinutes(s).minutes;
+    }, 0);
+
+    const isPrepCat = (cat) => {
+      const c = String(cat || "").toLowerCase();
+      return c.includes("preparation") || c.includes("start feeding") || c.includes("persiapan");
+    };
+    const prepLogs = lnLogs.filter((l) => isPrepCat(l.kategori));
+    const dtLogs = lnLogs.filter((l) => l.menghambat_produksi === true && !isPrepCat(l.kategori));
+
+    const prepMin = isCal0024
+      ? calcMergedClippedDowntimeMinutes(prepLogs, winStartMs, winEndMs)
+      : calcMergedDowntimeMinutes(prepLogs);
+    const dtMin = isCal0024
+      ? calcMergedClippedDowntimeMinutes(dtLogs, winStartMs, winEndMs)
+      : calcMergedDowntimeMinutes(dtLogs);
+    const effectiveMin = Math.max(0, grossMin - dtMin - prepMin);
+
+    const lnBaleTon = (lnBale * kgPerBale) / 1000;
+    const estFeedingTon = kgPerBale > 0 ? lnBaleTon / yieldFraction : 0;
+    const estBuckets = estFeedingTon > 0 ? Math.round((estFeedingTon * 1000) / bucketKg) : 0;
+
+    linesOut.push(``);
+    linesOut.push(`Line ${ln}:`);
+    if (kgPerBale > 0) {
+      linesOut.push(`Feeding: ${estBuckets} bucket (sekitar ${Math.round(estFeedingTon)} ton)`);
+    } else {
+      linesOut.push(`Feeding: - (belum ada data rit RDF Indocement)`);
+    }
+    linesOut.push(`Produksi: ${lnBale} bale`);
+    linesOut.push(`Waktu efektif: ${fmtJamMenitLong(effectiveMin)}`);
+    if (prepMin > 0) {
+      const prepReasons = Array.from(new Set(prepLogs.map((l) => (l.deskripsi_kendala || "").trim()).filter(Boolean)));
+      linesOut.push(`Persiapan operasional: ${fmtJamMenitLong(prepMin)}${prepReasons.length > 0 ? ` (${prepReasons.join("; ")})` : ""}`);
+    }
+    if (dtLogs.length > 0) {
+      linesOut.push(`Downtime: ${fmtJamMenitLong(dtMin)} :`);
+      const seenBullets = new Set();
+      for (const l of dtLogs) {
+        const eq = (l.nama_equipment || l.kode || "").trim();
+        const desc = (l.deskripsi_kendala || "").trim();
+        const bullet = [eq, desc].filter(Boolean).join(" ");
+        if (!bullet || seenBullets.has(bullet)) continue;
+        seenBullets.add(bullet);
+        linesOut.push(`• ${bullet}`);
+      }
+    } else {
+      linesOut.push(`Downtime: ${fmtJamMenitLong(dtMin)}`);
+    }
+  }
+
+  return linesOut.join("\n");
+}
+
+function updateCrdfPreview() {
+  const text = buildCatatanRdfWaText();
+  if ($("crdfWaText")) $("crdfWaText").value = text;
+  if ($("crdfOpenWaBtn")) $("crdfOpenWaBtn").href = `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+$("dashCatatanRdfBtn")?.addEventListener("click", () => {
+  updateCrdfPreview();
+  $("catatanRdfWaModal")?.classList.remove("hidden");
+});
+$("closeCrdfModalBtn")?.addEventListener("click", () => $("catatanRdfWaModal")?.classList.add("hidden"));
+$("crdfRecalcBtn")?.addEventListener("click", updateCrdfPreview);
+["crdfBucketKg", "crdfLindiPct", "crdfResiduPct"].forEach((id) => {
+  $(id)?.addEventListener("input", updateCrdfPreview);
+});
+$("crdfCopyBtn")?.addEventListener("click", async () => {
+  const txt = $("crdfWaText")?.value || "";
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast("Catatan Tim RDF berhasil disalin untuk WhatsApp!");
+  } catch {
+    $("crdfWaText")?.select();
+    document.execCommand("copy");
+    showToast("Catatan Tim RDF berhasil disalin!");
+  }
+});
 
 if (!renderStandaloneMediaViewer()) {
   initLogFormComboboxes();

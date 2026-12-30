@@ -414,6 +414,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" id="dashToggleChartBtn" class="btn btn-secondary btn-sm">📊 Tampilkan Chart</button>
             <button type="button" id="dashCopyWaBtn" class="btn btn-secondary btn-sm">Copy Report WA</button>
+            <button type="button" id="dashCatatanRdfBtn" class="btn btn-secondary btn-sm">📋 Catatan Tim RDF (WA)</button>
             <button type="button" id="dashExportCsvBtn" class="btn btn-primary btn-sm">Export CSV</button>
           </div>
         </div>
@@ -2044,6 +2045,45 @@
     </div>
   </div>
 
+  <!-- Generate Catatan Tim RDF WA Modal -->
+  <div id="catatanRdfWaModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:680px;">
+      <div class="modal-header">
+        <h2>📋 Preview Catatan Tim RDF (WhatsApp)</h2>
+        <button type="button" id="closeCrdfModalBtn" class="btn-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+          <div class="field" style="margin:0;">
+            <label for="crdfBucketKg" style="font-size:11.5px;">Berat / Bucket (kg)</label>
+            <input type="number" id="crdfBucketKg" value="850" min="1" step="10" />
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="crdfLindiPct" style="font-size:11.5px;">Lindi (%)</label>
+            <input type="number" id="crdfLindiPct" value="15" min="0" max="90" step="0.5" />
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="crdfResiduPct" style="font-size:11.5px;">Residu (%)</label>
+            <input type="number" id="crdfResiduPct" value="17.5" min="0" max="90" step="0.5" />
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:center;font-size:11.5px;color:#334155;">
+            <span id="crdfFormulaHint"><strong>Yield RDF:</strong> 67,5%</span>
+            <span class="muted" id="crdfBaleKgHint">Berat bale aktual</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="crdfWaText">Preview Teks WhatsApp (bisa diedit sebelum disalin)</label>
+          <textarea id="crdfWaText" rows="18" class="wa-textarea"></textarea>
+        </div>
+        <div class="wa-actions-row">
+          <button type="button" id="crdfRecalcBtn" class="btn btn-secondary">↻ Hitung Ulang</button>
+          <button type="button" id="crdfCopyBtn" class="btn btn-primary">Copy Teks WA</button>
+          <a id="crdfOpenWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success">Buka di WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Generate WA Report Modal -->
   <div id="waReportModal" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -2350,7 +2390,7 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261230c"></script>
+  <script src="app.js?v=20261230d"></script>
   <script src="lab-sheets.js?v=20261221c"></script>
   <script src="report.js?v=20261230b"></script>
   <script src="dash-report.js?v=20261230b"></script>
