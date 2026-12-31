@@ -7401,6 +7401,91 @@ $("crdfCopyBtn")?.addEventListener("click", async () => {
   }
 });
 
+// ============================================================
+// Popup / Zoom Modal saat Kartu Grafik Dashboard diklik
+// ============================================================
+let zoomedChartInstance = null;
+
+function closeChartZoomModal() {
+  $("chartZoomModal")?.classList.add("hidden");
+  if (zoomedChartInstance) {
+    zoomedChartInstance.destroy();
+    zoomedChartInstance = null;
+  }
+}
+
+function openChartZoomModal(cardEl) {
+  if (!cardEl || typeof Chart === "undefined") return;
+  const srcCanvas = cardEl.querySelector("canvas");
+  if (!srcCanvas || !srcCanvas.id) return;
+  const srcChart = dashChartInstances[srcCanvas.id];
+  if (!srcChart) return;
+
+  const titleEl = cardEl.querySelector("h4");
+  const titleText = titleEl
+    ? Array.from(titleEl.childNodes)
+        .filter((n) => !(n.classList && n.classList.contains("info-tip")))
+        .map((n) => n.textContent || "")
+        .join("")
+        .trim()
+    : "Visualisasi Grafik";
+  const metaEl = cardEl.querySelector('[id$="Meta"]');
+
+  if ($("chartZoomTitle")) $("chartZoomTitle").textContent = titleText;
+  if ($("chartZoomMeta")) $("chartZoomMeta").textContent = metaEl ? (metaEl.textContent || "") : "";
+
+  $("chartZoomModal")?.classList.remove("hidden");
+  if (zoomedChartInstance) {
+    zoomedChartInstance.destroy();
+    zoomedChartInstance = null;
+  }
+
+  const cloneData = {
+    labels: Array.isArray(srcChart.config.data?.labels) ? [...srcChart.config.data.labels] : [],
+    datasets: (srcChart.config.data?.datasets || []).map((ds) => ({
+      ...ds,
+      data: Array.isArray(ds.data) ? [...ds.data] : ds.data,
+    })),
+  };
+
+  zoomedChartInstance = new Chart($("chartZoomCanvas"), {
+    type: srcChart.config.type,
+    data: cloneData,
+    options: {
+      ...(srcChart.config.options || {}),
+      responsive: true,
+      maintainAspectRatio: false,
+    },
+  });
+}
+
+function initDashChartCardPopups() {
+  const sec = $("dashChartsSection");
+  if (!sec) return;
+  sec.querySelectorAll("canvas").forEach((canvas) => {
+    const card = canvas.closest("div[style*='border-radius:10px']");
+    if (!card || card.dataset.zoomBound === "1") return;
+    card.dataset.zoomBound = "1";
+    card.classList.add("dash-chart-card-clickable");
+    card.title = "Klik untuk memperbesar grafik";
+    card.addEventListener("click", (ev) => {
+      if (ev.target.closest("button, a, input, select, .info-tip")) return;
+      openChartZoomModal(card);
+    });
+  });
+}
+
+$("closeChartZoomBtn")?.addEventListener("click", closeChartZoomModal);
+$("chartZoomModal")?.addEventListener("click", (ev) => {
+  if (ev.target === $("chartZoomModal")) closeChartZoomModal();
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !$("chartZoomModal")?.classList.contains("hidden")) {
+    closeChartZoomModal();
+  }
+});
+initDashChartCardPopups();
+
 if (!renderStandaloneMediaViewer()) {
   initLogFormComboboxes();
   init();

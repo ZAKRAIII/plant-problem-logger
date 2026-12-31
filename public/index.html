@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Plant Problem Logger</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="styles.css?v=20261229e" />
+  <link rel="stylesheet" href="styles.css?v=20261231a" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
 </head>
 <body>
@@ -2080,6 +2080,24 @@
     </div>
   </div>
 
+  <!-- Chart Zoom / Lightbox Modal -->
+  <div id="chartZoomModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:min(1080px,95vw);width:100%;">
+      <div class="modal-header">
+        <div>
+          <h2 id="chartZoomTitle" style="margin:0;font-size:1.1rem;">Visualisasi Grafik</h2>
+          <div id="chartZoomMeta" class="muted" style="font-size:12px;margin-top:2px;"></div>
+        </div>
+        <button type="button" id="closeChartZoomBtn" class="btn-close">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:16px 20px 20px;">
+        <div style="position:relative;width:100%;height:min(62vh,500px);">
+          <canvas id="chartZoomCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Generate Catatan Tim RDF WA Modal -->
   <div id="catatanRdfWaModal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-width:680px;">
@@ -2425,7 +2443,7 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261231d"></script>
+  <script src="app.js?v=20261231e"></script>
   <script src="lab-sheets.js?v=20261221c"></script>
   <script src="report.js?v=20261230b"></script>
   <script src="dash-report.js?v=20261230b"></script>
