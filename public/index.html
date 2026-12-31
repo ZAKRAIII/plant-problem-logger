@@ -572,6 +572,16 @@
             <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime vs Output Produksi (Bale) <span class="info-tip" data-tip="Grafik time-series harian yang menyandingkan output bale (batang) dengan total downtime (garis)">i</span></h4>
             <div style="position:relative;height:240px;"><canvas id="chartProdVsDowntime"></canvas></div>
           </div>
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 4px;font-size:14px;">Tonase In vs Out Harian (Ton) <span class="info-tip" data-tip="Perbandingan sampah masuk jembatan timbang (In) vs RDF keluar + Residu keluar (Out) per hari sesuai filter aktif">i</span></h4>
+            <div id="chartTonaseInOutMeta" class="muted" style="font-size:11px;margin-bottom:6px;">-</div>
+            <div style="position:relative;height:225px;"><canvas id="chartTonaseInOut"></canvas></div>
+          </div>
+          <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
+            <h4 style="margin:0 0 4px;font-size:14px;">Moisture In vs Out Harian (%) <span class="info-tip" data-tip="Perbandingan kadar air input (Bunker / In Compacting / Secondary Shredder) vs output (Bale RDF) dari data Lab QC Google Sheet">i</span></h4>
+            <div id="chartMoistureInOutMeta" class="muted" style="font-size:11px;margin-bottom:6px;">-</div>
+            <div style="position:relative;height:225px;"><canvas id="chartMoistureInOut"></canvas></div>
+          </div>
         </div>
       </div>
 
@@ -2390,7 +2400,7 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261231a"></script>
+  <script src="app.js?v=20261231b"></script>
   <script src="lab-sheets.js?v=20261221c"></script>
   <script src="report.js?v=20261230b"></script>
   <script src="dash-report.js?v=20261230b"></script>

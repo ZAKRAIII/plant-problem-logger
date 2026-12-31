@@ -2676,6 +2676,184 @@ function renderDashCharts() {
       },
     },
   });
+
+  // 7. Tonase In vs Out Harian (Ton) — Timbangan DB + Live
+  const dFromT = $("dashDateFrom")?.value || "";
+  const dToT = $("dashDateTo")?.value || "";
+  const lineFilterT = $("dashFilterLine")?.value || "all";
+  const todayStrT = getLocalDateStr();
+  const tonByDateLine = new Map();
+  for (const r of (state.timbanganHistory || [])) {
+    if (dFromT && r.tanggal < dFromT) continue;
+    if (dToT && r.tanggal > dToT) continue;
+    tonByDateLine.set(`${r.tanggal}|${r.line}`, r);
+  }
+  const liveT = state.timbanganLive;
+  if (liveT && (!dFromT || todayStrT >= dFromT) && (!dToT || todayStrT <= dToT)) {
+    for (const ln of ["1", "2", "3"]) {
+      tonByDateLine.set(`${todayStrT}|${ln}`, {
+        tanggal: todayStrT,
+        line: ln,
+        input_kg: liveT.lines?.[ln]?.kg || 0,
+      });
+    }
+    tonByDateLine.set(`${todayStrT}|ALL`, {
+      tanggal: todayStrT,
+      line: "ALL",
+      input_kg: liveT.totalKg || 0,
+      rdf_out_kg: liveT.outputs?.rdfKg || 0,
+      residu_out_kg: liveT.outputs?.residuKg || 0,
+    });
+  }
+  const tonAllRows = Array.from(tonByDateLine.values());
+  const tonDatesSet = new Set();
+  const tonInMap = new Map();
+  const tonOutRdfMap = new Map();
+  const tonOutResMap = new Map();
+  const isSingleLine = lineFilterT !== "all" && ["1", "2", "3"].includes(lineFilterT);
+  for (const r of tonAllRows) {
+    if (!r.tanggal) continue;
+    if (isSingleLine && String(r.line) === lineFilterT) {
+      tonDatesSet.add(r.tanggal);
+      tonInMap.set(r.tanggal, (tonInMap.get(r.tanggal) || 0) + (Number(r.input_kg) || 0) / 1000);
+    } else if (!isSingleLine && String(r.line) === "ALL") {
+      tonDatesSet.add(r.tanggal);
+      tonInMap.set(r.tanggal, (tonInMap.get(r.tanggal) || 0) + (Number(r.input_kg) || 0) / 1000);
+      tonOutRdfMap.set(r.tanggal, (tonOutRdfMap.get(r.tanggal) || 0) + (Number(r.rdf_out_kg) || 0) / 1000);
+      tonOutResMap.set(r.tanggal, (tonOutResMap.get(r.tanggal) || 0) + (Number(r.residu_out_kg) || 0) / 1000);
+    }
+  }
+  if (isSingleLine) {
+    const _tpb = getActualTonPerBale();
+    for (const b of (baleRows || [])) {
+      if (!b.tanggal || String(b.line || "1") !== lineFilterT) continue;
+      tonDatesSet.add(b.tanggal);
+      tonOutRdfMap.set(b.tanggal, (tonOutRdfMap.get(b.tanggal) || 0) + (Number(b.total_bale) || 0) * _tpb);
+    }
+  }
+  const tonDates = Array.from(tonDatesSet).sort();
+  const sumInT = tonDates.reduce((s, d) => s + (tonInMap.get(d) || 0), 0);
+  const sumOutRdfT = tonDates.reduce((s, d) => s + (tonOutRdfMap.get(d) || 0), 0);
+  const sumOutResT = tonDates.reduce((s, d) => s + (tonOutResMap.get(d) || 0), 0);
+  const tonMetaEl = $("chartTonaseInOutMeta");
+  if (tonMetaEl) {
+    tonMetaEl.textContent = tonDates.length === 0
+      ? "Belum ada data timbangan pada rentang filter"
+      : isSingleLine
+        ? `L${lineFilterT} • In: ${sumInT.toFixed(1)} T • Est. RDF Bale: ${sumOutRdfT.toFixed(1)} T`
+        : `In: ${sumInT.toFixed(1)} T • Out RDF: ${sumOutRdfT.toFixed(1)} T • Residu: ${sumOutResT.toFixed(1)} T`;
+  }
+  const tonDatasets = [
+    {
+      label: isSingleLine ? `Sampah In L${lineFilterT} (T)` : "Tonase In (T)",
+      data: tonDates.map((d) => Number((tonInMap.get(d) || 0).toFixed(1))),
+      backgroundColor: "#2563eb",
+      borderRadius: 4,
+    },
+    {
+      label: isSingleLine ? `Est. RDF Bale L${lineFilterT} (T)` : "Tonase Out RDF (T)",
+      data: tonDates.map((d) => Number((tonOutRdfMap.get(d) || 0).toFixed(1))),
+      backgroundColor: "#10b981",
+      borderRadius: 4,
+    },
+  ];
+  if (!isSingleLine) {
+    tonDatasets.push({
+      label: "Residu Out (T)",
+      data: tonDates.map((d) => Number((tonOutResMap.get(d) || 0).toFixed(1))),
+      backgroundColor: "#f59e0b",
+      borderRadius: 4,
+    });
+  }
+  makeOrReplace("chartTonaseInOut", {
+    type: "bar",
+    data: { labels: tonDates, datasets: tonDatasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+      scales: { y: { beginAtZero: true, title: { display: true, text: "Ton" } } },
+    },
+  });
+
+  // 8. Moisture In vs Out Harian (%) — Lab QC Google Sheet
+  const labQ = (state.labQuality || []).filter((r) => {
+    if (!r || !r.tanggal) return false;
+    if (dFromT && r.tanggal < dFromT) return false;
+    if (dToT && r.tanggal > dToT) return false;
+    if (isSingleLine && String(r.line) !== lineFilterT) return false;
+    return r.moisture !== null && r.moisture !== undefined && Number.isFinite(Number(r.moisture));
+  });
+  const avgOrNull = (arr) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  const mInStages = ["bunker", "in_compacting", "secondary_shredder", "ecostar"];
+  const mByDate = new Map();
+  for (const r of labQ) {
+    if (!mByDate.has(r.tanggal)) mByDate.set(r.tanggal, []);
+    mByDate.get(r.tanggal).push(r);
+  }
+  const moistDates = Array.from(mByDate.keys()).sort();
+  const moistInSeries = moistDates.map((d) => {
+    const dayRows = mByDate.get(d);
+    for (const st of mInStages) {
+      const vals = dayRows.filter((x) => x.stage === st).map((x) => Number(x.moisture));
+      if (vals.length > 0) return Number(avgOrNull(vals).toFixed(1));
+    }
+    return null;
+  });
+  const moistOutSeries = moistDates.map((d) => {
+    const vals = mByDate.get(d).filter((x) => x.stage === "baler").map((x) => Number(x.moisture));
+    return vals.length > 0 ? Number(avgOrNull(vals).toFixed(1)) : null;
+  });
+  const avgInAll = avgOrNull(moistInSeries.filter((v) => v !== null));
+  const avgOutAll = avgOrNull(moistOutSeries.filter((v) => v !== null));
+  const moistMetaEl = $("chartMoistureInOutMeta");
+  if (moistMetaEl) {
+    if ((state.labQuality || []).length === 0) {
+      moistMetaEl.textContent = "Memuat data Lab QC Google Sheet...";
+      if (typeof window.ensureLabSheetsLoaded === "function") {
+        window.ensureLabSheetsLoaded(false).then(() => {
+          if (dashChartsVisible) renderDashCharts();
+        }).catch(() => {});
+      }
+    } else if (moistDates.length === 0) {
+      moistMetaEl.textContent = "Belum ada data moisture pada rentang filter";
+    } else {
+      const inTxt = avgInAll !== null ? `${avgInAll.toFixed(1)}%` : "-";
+      const outTxt = avgOutAll !== null ? `${avgOutAll.toFixed(1)}%` : "-";
+      const diffTxt = avgInAll !== null && avgOutAll !== null ? ` • Δ ${(avgOutAll - avgInAll).toFixed(1)}%` : "";
+      moistMetaEl.textContent = `Avg In: ${inTxt} • Avg Out (Bale): ${outTxt}${diffTxt}`;
+    }
+  }
+  makeOrReplace("chartMoistureInOut", {
+    type: "line",
+    data: {
+      labels: moistDates,
+      datasets: [
+        {
+          label: "Moisture In (%)",
+          data: moistInSeries,
+          borderColor: "#0ea5e9",
+          backgroundColor: "rgba(14, 165, 233, 0.15)",
+          tension: 0.25,
+          spanGaps: true,
+        },
+        {
+          label: "Moisture Out / Bale (%)",
+          data: moistOutSeries,
+          borderColor: "#16a34a",
+          backgroundColor: "rgba(22, 163, 74, 0.15)",
+          tension: 0.25,
+          spanGaps: true,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+      scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: "%" } } },
+    },
+  });
 }
 
 $("logsPrevPageBtn")?.addEventListener("click", () => {
