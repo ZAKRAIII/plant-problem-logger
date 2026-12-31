@@ -2492,24 +2492,40 @@ function renderDashCharts() {
     dashChartInstances[id] = new Chart(canvas.getContext("2d"), config);
   };
 
+  const _cMode = window._chartPerLineModes || (window._chartPerLineModes = {});
+  const _lineHex = { "1": "#2563eb", "2": "#f59e0b", "3": "#10b981" };
+  const _lineKeys = ["1", "2", "3"];
+
   // 1. Top 5 Mesin Downtime Terlama (Menit)
   const equipMap = new Map();
   rows.forEach((l) => {
-    const key = `${l.kode} (${l.nama_equipment})`;
+    const ln = String(l.line || "1");
+    const key = _cMode.topEquip ? `[L${ln}] ${l.kode} (${l.nama_equipment})` : `${l.kode} (${l.nama_equipment})`;
     const { minutes } = getEffectiveDurationMinutes(l);
-    equipMap.set(key, (equipMap.get(key) || 0) + minutes);
+    const cur = equipMap.get(key) || { total: 0, line: ln };
+    cur.total += minutes;
+    equipMap.set(key, cur);
   });
-  const topEquip = Array.from(equipMap.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
+  const topEquip = _cMode.topEquip
+    ? _lineKeys.flatMap((ln) =>
+        Array.from(equipMap.entries())
+          .filter(([, v]) => v.line === ln)
+          .sort((a, b) => b[1].total - a[1].total)
+          .slice(0, 3)
+      )
+    : Array.from(equipMap.entries())
+        .sort((a, b) => b[1].total - a[1].total)
+        .slice(0, 5);
   makeOrReplace("chartTopEquip", {
     type: "bar",
     data: {
       labels: topEquip.map(([k]) => (k.length > 26 ? `${k.slice(0, 24)}…` : k)),
       datasets: [{
         label: "Downtime (menit)",
-        data: topEquip.map(([, v]) => v),
-        backgroundColor: "#ef4444",
+        data: topEquip.map(([, v]) => v.total),
+        backgroundColor: _cMode.topEquip
+          ? topEquip.map(([, v]) => _lineHex[v.line] || "#64748b")
+          : "#ef4444",
         borderRadius: 6,
       }],
     },
@@ -2529,142 +2545,243 @@ function renderDashCharts() {
     catMap.set(cat, (catMap.get(cat) || 0) + 1);
   });
   const catEntries = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]);
-  makeOrReplace("chartByCategory", {
-    type: "doughnut",
-    data: {
-      labels: catEntries.map(([k]) => k),
-      datasets: [{
-        data: catEntries.map(([, v]) => v),
-        backgroundColor: ["#3b82f6", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#06b6d4", "#64748b"],
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
-    },
-  });
+  if (_cMode.category) {
+    const cats = catEntries.map(([k]) => k);
+    makeOrReplace("chartByCategory", {
+      type: "bar",
+      data: {
+        labels: cats,
+        datasets: _lineKeys.map((ln) => ({
+          label: `Line ${ln}`,
+          data: cats.map((c) => rows.filter((l) => (l.kategori || "Lainnya") === c && String(l.line || "1") === ln).length),
+          backgroundColor: _lineHex[ln],
+          borderRadius: 4,
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+      },
+    });
+  } else {
+    makeOrReplace("chartByCategory", {
+      type: "doughnut",
+      data: {
+        labels: catEntries.map(([k]) => k),
+        datasets: [{
+          data: catEntries.map(([, v]) => v),
+          backgroundColor: ["#3b82f6", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#06b6d4", "#64748b"],
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+      },
+    });
+  }
 
   // 3. Tren Downtime Harian (Menit)
   const dayMap = new Map();
+  const dayLineMap = { "1": new Map(), "2": new Map(), "3": new Map() };
   rows.forEach((l) => {
     const d = l.tanggal_problem_masuk || "-";
+    const ln = String(l.line || "1");
     const { minutes } = getEffectiveDurationMinutes(l);
     dayMap.set(d, (dayMap.get(d) || 0) + minutes);
+    if (dayLineMap[ln]) dayLineMap[ln].set(d, (dayLineMap[ln].get(d) || 0) + minutes);
   });
   const dayEntries = Array.from(dayMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const dtDays = dayEntries.map(([d]) => d);
   makeOrReplace("chartDailyTrend", {
-    type: "bar",
+    type: _cMode.dailyTrend ? "line" : "bar",
     data: {
-      labels: dayEntries.map(([d]) => d),
-      datasets: [{
-        label: "Total Downtime (menit)",
-        data: dayEntries.map(([, v]) => v),
-        backgroundColor: "#f59e0b",
-        borderRadius: 6,
-      }],
+      labels: dtDays,
+      datasets: _cMode.dailyTrend
+        ? _lineKeys.map((ln) => ({
+            label: `Line ${ln}`,
+            data: dtDays.map((d) => dayLineMap[ln].get(d) || 0),
+            borderColor: _lineHex[ln],
+            backgroundColor: _lineHex[ln],
+            tension: 0.25,
+          }))
+        : [{
+            label: "Total Downtime (menit)",
+            data: dayEntries.map(([, v]) => v),
+            backgroundColor: "#f59e0b",
+            borderRadius: 6,
+          }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      plugins: { legend: { display: Boolean(_cMode.dailyTrend), position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
       scales: { y: { beginAtZero: true } },
     },
   });
 
-  // 4. Total Produksi Bale per Line
-  const baleLineMap = new Map();
-  (baleRows || []).forEach((b) => {
-    const ln = `Line ${b.line || "1"}`;
-    baleLineMap.set(ln, (baleLineMap.get(ln) || 0) + (Number(b.total_bale) || 0));
-  });
-  const baleEntries = Array.from(baleLineMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  makeOrReplace("chartBaleLine", {
-    type: "bar",
-    data: {
-      labels: baleEntries.map(([ln]) => ln),
-      datasets: [{
-        label: "Total Bale",
-        data: baleEntries.map(([, v]) => v),
-        backgroundColor: "#10b981",
-        borderRadius: 6,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: { y: { beginAtZero: true } },
-    },
-  });
+  // 4. Total Produksi Bale per Line (or Harian stacked per Line)
+  if (_cMode.baleLine) {
+    const bDates = Array.from(new Set((baleRows || []).map((b) => b.tanggal || "").filter(Boolean))).sort();
+    makeOrReplace("chartBaleLine", {
+      type: "bar",
+      data: {
+        labels: bDates,
+        datasets: _lineKeys.map((ln) => ({
+          label: `Line ${ln}`,
+          data: bDates.map((d) =>
+            (baleRows || []).filter((b) => b.tanggal === d && String(b.line || "1") === ln).reduce((s, b) => s + (Number(b.total_bale) || 0), 0)
+          ),
+          backgroundColor: _lineHex[ln],
+          borderRadius: 4,
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+      },
+    });
+  } else {
+    const baleLineMap = new Map();
+    (baleRows || []).forEach((b) => {
+      const ln = `Line ${b.line || "1"}`;
+      baleLineMap.set(ln, (baleLineMap.get(ln) || 0) + (Number(b.total_bale) || 0));
+    });
+    const baleEntries = Array.from(baleLineMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    makeOrReplace("chartBaleLine", {
+      type: "bar",
+      data: {
+        labels: baleEntries.map(([ln]) => ln),
+        datasets: [{
+          label: "Total Bale",
+          data: baleEntries.map(([, v]) => v),
+          backgroundColor: "#10b981",
+          borderRadius: 6,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true } },
+      },
+    });
+  }
 
-  // 5. Perbandingan Downtime per Line (Hambat Produksi vs Lokal Alat)
-  const dtLineMap = new Map();
-  rows.forEach((l) => {
-    const ln = `Line ${l.line || "1"}`;
-    const { minutes } = getEffectiveDurationMinutes(l);
-    if (!dtLineMap.has(ln)) dtLineMap.set(ln, { prod: 0, local: 0 });
-    const entry = dtLineMap.get(ln);
-    if (l.menghambat_produksi === true) entry.prod += minutes;
-    else entry.local += minutes;
-  });
-  const dtEntries = Array.from(dtLineMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  makeOrReplace("chartDowntimeCompare", {
-    type: "bar",
-    data: {
-      labels: dtEntries.map(([ln]) => ln),
-      datasets: [
-        {
-          label: "Hambat Produksi (menit)",
-          data: dtEntries.map(([, v]) => v.prod),
-          backgroundColor: "#ef4444",
+  // 5. Perbandingan Downtime per Line (Hambat Produksi vs Lokal Alat, or Harian stacked per Line)
+  if (_cMode.dtCompare) {
+    makeOrReplace("chartDowntimeCompare", {
+      type: "bar",
+      data: {
+        labels: dtDays,
+        datasets: _lineKeys.map((ln) => ({
+          label: `Line ${ln}`,
+          data: dtDays.map((d) => dayLineMap[ln].get(d) || 0),
+          backgroundColor: _lineHex[ln],
           borderRadius: 4,
-        },
-        {
-          label: "Lokal Alat (menit)",
-          data: dtEntries.map(([, v]) => v.local),
-          backgroundColor: "#64748b",
-          borderRadius: 4,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
-      scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
-    },
-  });
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+      },
+    });
+  } else {
+    const dtLineMap = new Map();
+    rows.forEach((l) => {
+      const ln = `Line ${l.line || "1"}`;
+      const { minutes } = getEffectiveDurationMinutes(l);
+      if (!dtLineMap.has(ln)) dtLineMap.set(ln, { prod: 0, local: 0 });
+      const entry = dtLineMap.get(ln);
+      if (l.menghambat_produksi === true) entry.prod += minutes;
+      else entry.local += minutes;
+    });
+    const dtEntries = Array.from(dtLineMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    makeOrReplace("chartDowntimeCompare", {
+      type: "bar",
+      data: {
+        labels: dtEntries.map(([ln]) => ln),
+        datasets: [
+          {
+            label: "Hambat Produksi (menit)",
+            data: dtEntries.map(([, v]) => v.prod),
+            backgroundColor: "#ef4444",
+            borderRadius: 4,
+          },
+          {
+            label: "Lokal Alat (menit)",
+            data: dtEntries.map(([, v]) => v.local),
+            backgroundColor: "#64748b",
+            borderRadius: 4,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } },
+      },
+    });
+  }
 
   // 6. Tren Downtime vs Output Produksi (Bale) - Time Series
   const baleDayMap = new Map();
+  const baleDayLineMap = { "1": new Map(), "2": new Map(), "3": new Map() };
   (baleRows || []).forEach((b) => {
     const d = b.tanggal || "-";
+    const ln = String(b.line || "1");
     baleDayMap.set(d, (baleDayMap.get(d) || 0) + (Number(b.total_bale) || 0));
+    if (baleDayLineMap[ln]) baleDayLineMap[ln].set(d, (baleDayLineMap[ln].get(d) || 0) + (Number(b.total_bale) || 0));
   });
   const allDates = Array.from(new Set([...baleDayMap.keys(), ...dayMap.keys()])).sort((a, b) => a.localeCompare(b));
   makeOrReplace("chartProdVsDowntime", {
     type: "bar",
     data: {
       labels: allDates,
-      datasets: [
-        {
-          label: "Total Bale",
-          data: allDates.map((d) => baleDayMap.get(d) || 0),
-          backgroundColor: "rgba(16, 185, 129, 0.75)",
-          borderRadius: 6,
-          yAxisID: "y",
-        },
-        {
-          label: "Total Downtime (menit)",
-          type: "line",
-          data: allDates.map((d) => dayMap.get(d) || 0),
-          borderColor: "#ef4444",
-          backgroundColor: "#ef4444",
-          tension: 0.25,
-          yAxisID: "y1",
-        },
-      ],
+      datasets: _cMode.prodVsDt
+        ? [
+            ..._lineKeys.map((ln) => ({
+              label: `Bale L${ln}`,
+              data: allDates.map((d) => baleDayLineMap[ln].get(d) || 0),
+              backgroundColor: _lineHex[ln],
+              borderRadius: 4,
+              yAxisID: "y",
+            })),
+            ..._lineKeys.map((ln) => ({
+              label: `DT L${ln} (m)`,
+              type: "line",
+              data: allDates.map((d) => dayLineMap[ln].get(d) || 0),
+              borderColor: _lineHex[ln],
+              borderDash: [4, 3],
+              tension: 0.25,
+              yAxisID: "y1",
+            })),
+          ]
+        : [
+            {
+              label: "Total Bale",
+              data: allDates.map((d) => baleDayMap.get(d) || 0),
+              backgroundColor: "rgba(16, 185, 129, 0.75)",
+              borderRadius: 6,
+              yAxisID: "y",
+            },
+            {
+              label: "Total Downtime (menit)",
+              type: "line",
+              data: allDates.map((d) => dayMap.get(d) || 0),
+              borderColor: "#ef4444",
+              backgroundColor: "#ef4444",
+              tension: 0.25,
+              yAxisID: "y1",
+            },
+          ],
     },
     options: {
       responsive: true,
@@ -2959,6 +3076,42 @@ $("toggleMoisturePerLineBtn")?.addEventListener("click", () => {
   window._moisturePerLineMode = !window._moisturePerLineMode;
   const btn = $("toggleMoisturePerLineBtn");
   if (btn) btn.textContent = window._moisturePerLineMode ? "Harian" : "Per Line";
+  renderDashCharts();
+});
+
+document.querySelectorAll(".chart-perline-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.chartKey;
+    const modes = window._chartPerLineModes || (window._chartPerLineModes = {});
+    modes[key] = !modes[key];
+    if (key === "baleLine" || key === "dtCompare") {
+      btn.textContent = modes[key] ? "Total" : "Harian";
+    } else {
+      btn.textContent = modes[key] ? "Gabungan" : "Per Line";
+    }
+    renderDashCharts();
+  });
+});
+
+$("toggleAllChartsPerLineBtn")?.addEventListener("click", () => {
+  const next = !window._allChartsPerLineActive;
+  window._allChartsPerLineActive = next;
+  window._tonasePerLineMode = next;
+  window._moisturePerLineMode = next;
+  const modes = window._chartPerLineModes || (window._chartPerLineModes = {});
+  ["topEquip", "category", "dailyTrend", "baleLine", "dtCompare", "prodVsDt"].forEach((k) => {
+    modes[k] = next;
+  });
+  const masterBtn = $("toggleAllChartsPerLineBtn");
+  if (masterBtn) masterBtn.textContent = next ? "⇄ Semua Gabungan" : "⇄ Semua Per Line";
+  if ($("toggleTonasePerLineBtn")) $("toggleTonasePerLineBtn").textContent = next ? "Harian" : "Per Line";
+  if ($("toggleMoisturePerLineBtn")) $("toggleMoisturePerLineBtn").textContent = next ? "Harian" : "Per Line";
+  document.querySelectorAll(".chart-perline-btn").forEach((btn) => {
+    const key = btn.dataset.chartKey;
+    btn.textContent = (key === "baleLine" || key === "dtCompare")
+      ? (next ? "Total" : "Harian")
+      : (next ? "Gabungan" : "Per Line");
+  });
   renderDashCharts();
 });
 

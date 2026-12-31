@@ -545,31 +545,50 @@
             <h3>Visualisasi Data Dashboard</h3>
             <span class="muted">Grafik otomatis mengikuti filter dashboard yang aktif</span>
           </div>
+          <button type="button" id="toggleAllChartsPerLineBtn" class="btn btn-secondary btn-sm">⇄ Semua Per Line</button>
         </div>
         <div id="dashExecSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:12px 16px 0;"></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;padding:16px;">
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Top 5 Mesin Downtime Terlama (Menit) <span class="info-tip" data-tip="5 mesin dengan akumulasi menit downtime terbesar pada filter aktif">i</span></h4>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <h4 style="margin:0;font-size:14px;">Top 5 Mesin Downtime Terlama (Menit) <span class="info-tip" data-tip="5 mesin dengan akumulasi menit downtime terbesar pada filter aktif">i</span></h4>
+              <button type="button" class="btn btn-ghost btn-sm chart-perline-btn" data-chart-key="topEquip" style="padding:2px 8px;font-size:11px;">Per Line</button>
+            </div>
             <div style="position:relative;height:240px;"><canvas id="chartTopEquip"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Distribusi Problem per Kategori <span class="info-tip" data-tip="Proporsi jumlah kejadian berdasarkan kategori (Mekanikal, Elektrikal, dll.)">i</span></h4>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <h4 style="margin:0;font-size:14px;">Distribusi Problem per Kategori <span class="info-tip" data-tip="Proporsi jumlah kejadian berdasarkan kategori (Mekanikal, Elektrikal, dll.)">i</span></h4>
+              <button type="button" class="btn btn-ghost btn-sm chart-perline-btn" data-chart-key="category" style="padding:2px 8px;font-size:11px;">Per Line</button>
+            </div>
             <div style="position:relative;height:240px;"><canvas id="chartByCategory"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime Harian (Menit) <span class="info-tip" data-tip="Total menit downtime per tanggal secara kronologis">i</span></h4>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <h4 style="margin:0;font-size:14px;">Tren Downtime Harian (Menit) <span class="info-tip" data-tip="Total menit downtime per tanggal secara kronologis">i</span></h4>
+              <button type="button" class="btn btn-ghost btn-sm chart-perline-btn" data-chart-key="dailyTrend" style="padding:2px 8px;font-size:11px;">Per Line</button>
+            </div>
             <div style="position:relative;height:240px;"><canvas id="chartDailyTrend"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Total Produksi Bale per Line <span class="info-tip" data-tip="Perbandingan total output bale yang dihasilkan masing-masing Line">i</span></h4>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <h4 style="margin:0;font-size:14px;">Total Produksi Bale per Line <span class="info-tip" data-tip="Perbandingan total output bale yang dihasilkan masing-masing Line">i</span></h4>
+              <button type="button" class="btn btn-ghost btn-sm chart-perline-btn" data-chart-key="baleLine" style="padding:2px 8px;font-size:11px;">Harian</button>
+            </div>
             <div style="position:relative;height:240px;"><canvas id="chartBaleLine"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Perbandingan Downtime per Line (Menit) <span class="info-tip" data-tip="Memisahkan porsi downtime Hambat Produksi (merah) vs Lokal Alat (abu-abu) di tiap Line">i</span></h4>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <h4 style="margin:0;font-size:14px;">Perbandingan Downtime per Line (Menit) <span class="info-tip" data-tip="Memisahkan porsi downtime Hambat Produksi (merah) vs Lokal Alat (abu-abu) di tiap Line">i</span></h4>
+              <button type="button" class="btn btn-ghost btn-sm chart-perline-btn" data-chart-key="dtCompare" style="padding:2px 8px;font-size:11px;">Harian</button>
+            </div>
             <div style="position:relative;height:240px;"><canvas id="chartDowntimeCompare"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
-            <h4 style="margin:0 0 8px;font-size:14px;">Tren Downtime vs Output Produksi (Bale) <span class="info-tip" data-tip="Grafik time-series harian yang menyandingkan output bale (batang) dengan total downtime (garis)">i</span></h4>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <h4 style="margin:0;font-size:14px;">Tren Downtime vs Output Produksi (Bale) <span class="info-tip" data-tip="Grafik time-series harian yang menyandingkan output bale (batang) dengan total downtime (garis)">i</span></h4>
+              <button type="button" class="btn btn-ghost btn-sm chart-perline-btn" data-chart-key="prodVsDt" style="padding:2px 8px;font-size:11px;">Per Line</button>
+            </div>
             <div style="position:relative;height:240px;"><canvas id="chartProdVsDowntime"></canvas></div>
           </div>
           <div style="background:var(--bg-muted,#f8fafc);padding:12px;border-radius:10px;">
@@ -2406,7 +2425,7 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261231c"></script>
+  <script src="app.js?v=20261231d"></script>
   <script src="lab-sheets.js?v=20261221c"></script>
   <script src="report.js?v=20261230b"></script>
   <script src="dash-report.js?v=20261230b"></script>
