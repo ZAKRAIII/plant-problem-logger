@@ -2677,7 +2677,7 @@ function renderDashCharts() {
     },
   });
 
-  // 7. Tonase In vs Out Harian (Ton) — Timbangan DB + Live
+  // 7. Tonase In vs Out (Ton) — Timbangan DB + Live + Out Produksi (Bale)
   const dFromT = $("dashDateFrom")?.value || "";
   const dToT = $("dashDateTo")?.value || "";
   const lineFilterT = $("dashFilterLine")?.value || "all";
@@ -2706,77 +2706,129 @@ function renderDashCharts() {
     });
   }
   const tonAllRows = Array.from(tonByDateLine.values());
-  const tonDatesSet = new Set();
-  const tonInMap = new Map();
-  const tonOutRdfMap = new Map();
-  const tonOutResMap = new Map();
   const isSingleLine = lineFilterT !== "all" && ["1", "2", "3"].includes(lineFilterT);
-  for (const r of tonAllRows) {
-    if (!r.tanggal) continue;
-    if (isSingleLine && String(r.line) === lineFilterT) {
-      tonDatesSet.add(r.tanggal);
-      tonInMap.set(r.tanggal, (tonInMap.get(r.tanggal) || 0) + (Number(r.input_kg) || 0) / 1000);
-    } else if (!isSingleLine && String(r.line) === "ALL") {
-      tonDatesSet.add(r.tanggal);
-      tonInMap.set(r.tanggal, (tonInMap.get(r.tanggal) || 0) + (Number(r.input_kg) || 0) / 1000);
-      tonOutRdfMap.set(r.tanggal, (tonOutRdfMap.get(r.tanggal) || 0) + (Number(r.rdf_out_kg) || 0) / 1000);
-      tonOutResMap.set(r.tanggal, (tonOutResMap.get(r.tanggal) || 0) + (Number(r.residu_out_kg) || 0) / 1000);
-    }
-  }
-  if (isSingleLine) {
-    const _tpb = getActualTonPerBale();
-    for (const b of (baleRows || [])) {
-      if (!b.tanggal || String(b.line || "1") !== lineFilterT) continue;
-      tonDatesSet.add(b.tanggal);
-      tonOutRdfMap.set(b.tanggal, (tonOutRdfMap.get(b.tanggal) || 0) + (Number(b.total_bale) || 0) * _tpb);
-    }
-  }
-  const tonDates = Array.from(tonDatesSet).sort();
-  const sumInT = tonDates.reduce((s, d) => s + (tonInMap.get(d) || 0), 0);
-  const sumOutRdfT = tonDates.reduce((s, d) => s + (tonOutRdfMap.get(d) || 0), 0);
-  const sumOutResT = tonDates.reduce((s, d) => s + (tonOutResMap.get(d) || 0), 0);
+  const tonPerLineMode = Boolean(window._tonasePerLineMode);
+  const _tpbTon = getActualTonPerBale();
+
   const tonMetaEl = $("chartTonaseInOutMeta");
-  if (tonMetaEl) {
-    tonMetaEl.textContent = tonDates.length === 0
-      ? "Belum ada data timbangan pada rentang filter"
-      : isSingleLine
-        ? `L${lineFilterT} • In: ${sumInT.toFixed(1)} T • Est. RDF Bale: ${sumOutRdfT.toFixed(1)} T`
-        : `In: ${sumInT.toFixed(1)} T • Out RDF: ${sumOutRdfT.toFixed(1)} T • Residu: ${sumOutResT.toFixed(1)} T`;
-  }
-  const tonDatasets = [
-    {
-      label: isSingleLine ? `Sampah In L${lineFilterT} (T)` : "Tonase In (T)",
-      data: tonDates.map((d) => Number((tonInMap.get(d) || 0).toFixed(1))),
-      backgroundColor: "#2563eb",
-      borderRadius: 4,
-    },
-    {
-      label: isSingleLine ? `Est. RDF Bale L${lineFilterT} (T)` : "Tonase Out RDF (T)",
-      data: tonDates.map((d) => Number((tonOutRdfMap.get(d) || 0).toFixed(1))),
-      backgroundColor: "#10b981",
-      borderRadius: 4,
-    },
-  ];
-  if (!isSingleLine) {
-    tonDatasets.push({
-      label: "Residu Out (T)",
-      data: tonDates.map((d) => Number((tonOutResMap.get(d) || 0).toFixed(1))),
-      backgroundColor: "#f59e0b",
-      borderRadius: 4,
+  if (tonPerLineMode) {
+    const lineList = isSingleLine ? [lineFilterT] : ["1", "2", "3"];
+    const inPerLn = lineList.map((ln) =>
+      tonAllRows.filter((r) => String(r.line) === ln).reduce((s, r) => s + (Number(r.input_kg) || 0), 0) / 1000
+    );
+    const prodPerLn = lineList.map((ln) =>
+      (baleRows || []).filter((b) => String(b.line || "1") === ln).reduce((s, b) => s + (Number(b.total_bale) || 0), 0) * _tpbTon
+    );
+    if (tonMetaEl) {
+      tonMetaEl.textContent = lineList
+        .map((ln, i) => `L${ln}: In ${inPerLn[i].toFixed(1)}T / Prod ${prodPerLn[i].toFixed(1)}T`)
+        .join(" • ");
+    }
+    makeOrReplace("chartTonaseInOut", {
+      type: "bar",
+      data: {
+        labels: lineList.map((ln) => `Line ${ln}`),
+        datasets: [
+          {
+            label: "Tonase In (T)",
+            data: inPerLn.map((v) => Number(v.toFixed(1))),
+            backgroundColor: "#2563eb",
+            borderRadius: 5,
+          },
+          {
+            label: "Out Produksi Bale (T)",
+            data: prodPerLn.map((v) => Number(v.toFixed(1))),
+            backgroundColor: "#16a34a",
+            borderRadius: 5,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { beginAtZero: true, title: { display: true, text: "Ton" } } },
+      },
+    });
+  } else {
+    const tonDatesSet = new Set();
+    const tonInMap = new Map();
+    const tonOutProdMap = new Map();
+    const tonOutRdfMap = new Map();
+    const tonOutResMap = new Map();
+    for (const r of tonAllRows) {
+      if (!r.tanggal) continue;
+      if (isSingleLine && String(r.line) === lineFilterT) {
+        tonDatesSet.add(r.tanggal);
+        tonInMap.set(r.tanggal, (tonInMap.get(r.tanggal) || 0) + (Number(r.input_kg) || 0) / 1000);
+      } else if (!isSingleLine && String(r.line) === "ALL") {
+        tonDatesSet.add(r.tanggal);
+        tonInMap.set(r.tanggal, (tonInMap.get(r.tanggal) || 0) + (Number(r.input_kg) || 0) / 1000);
+        tonOutRdfMap.set(r.tanggal, (tonOutRdfMap.get(r.tanggal) || 0) + (Number(r.rdf_out_kg) || 0) / 1000);
+        tonOutResMap.set(r.tanggal, (tonOutResMap.get(r.tanggal) || 0) + (Number(r.residu_out_kg) || 0) / 1000);
+      }
+    }
+    for (const b of (baleRows || [])) {
+      if (!b.tanggal) continue;
+      if (isSingleLine && String(b.line || "1") !== lineFilterT) continue;
+      tonDatesSet.add(b.tanggal);
+      tonOutProdMap.set(b.tanggal, (tonOutProdMap.get(b.tanggal) || 0) + (Number(b.total_bale) || 0) * _tpbTon);
+    }
+    const tonDates = Array.from(tonDatesSet).sort();
+    const sumInT = tonDates.reduce((s, d) => s + (tonInMap.get(d) || 0), 0);
+    const sumOutProdT = tonDates.reduce((s, d) => s + (tonOutProdMap.get(d) || 0), 0);
+    const sumOutRdfT = tonDates.reduce((s, d) => s + (tonOutRdfMap.get(d) || 0), 0);
+    const sumOutResT = tonDates.reduce((s, d) => s + (tonOutResMap.get(d) || 0), 0);
+    if (tonMetaEl) {
+      tonMetaEl.textContent = tonDates.length === 0
+        ? "Belum ada data timbangan pada rentang filter"
+        : isSingleLine
+          ? `L${lineFilterT} • In: ${sumInT.toFixed(1)} T • Out Produksi: ${sumOutProdT.toFixed(1)} T`
+          : `In: ${sumInT.toFixed(1)} T • Out Prod: ${sumOutProdT.toFixed(1)} T • Kirim RDF: ${sumOutRdfT.toFixed(1)} T • Residu: ${sumOutResT.toFixed(1)} T`;
+    }
+    const tonDatasets = [
+      {
+        label: isSingleLine ? `Tonase In L${lineFilterT} (T)` : "Tonase In (T)",
+        data: tonDates.map((d) => Number((tonInMap.get(d) || 0).toFixed(1))),
+        backgroundColor: "#2563eb",
+        borderRadius: 4,
+      },
+      {
+        label: isSingleLine ? `Out Produksi L${lineFilterT} (T)` : "Out Produksi (T)",
+        data: tonDates.map((d) => Number((tonOutProdMap.get(d) || 0).toFixed(1))),
+        backgroundColor: "#16a34a",
+        borderRadius: 4,
+      },
+    ];
+    if (!isSingleLine) {
+      tonDatasets.push(
+        {
+          label: "Out Kirim RDF (T)",
+          data: tonDates.map((d) => Number((tonOutRdfMap.get(d) || 0).toFixed(1))),
+          backgroundColor: "#0ea5e9",
+          borderRadius: 4,
+        },
+        {
+          label: "Residu Out (T)",
+          data: tonDates.map((d) => Number((tonOutResMap.get(d) || 0).toFixed(1))),
+          backgroundColor: "#f59e0b",
+          borderRadius: 4,
+        }
+      );
+    }
+    makeOrReplace("chartTonaseInOut", {
+      type: "bar",
+      data: { labels: tonDates, datasets: tonDatasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { beginAtZero: true, title: { display: true, text: "Ton" } } },
+      },
     });
   }
-  makeOrReplace("chartTonaseInOut", {
-    type: "bar",
-    data: { labels: tonDates, datasets: tonDatasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
-      scales: { y: { beginAtZero: true, title: { display: true, text: "Ton" } } },
-    },
-  });
 
-  // 8. Moisture In vs Out Harian (%) — Lab QC Google Sheet
+  // 8. Moisture In vs Out (%) — Lab QC Google Sheet
   const labQ = (state.labQuality || []).filter((r) => {
     if (!r || !r.tanggal) return false;
     if (dFromT && r.tanggal < dFromT) return false;
@@ -2786,75 +2838,129 @@ function renderDashCharts() {
   });
   const avgOrNull = (arr) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
   const mInStages = ["bunker", "in_compacting", "secondary_shredder", "ecostar"];
-  const mByDate = new Map();
-  for (const r of labQ) {
-    if (!mByDate.has(r.tanggal)) mByDate.set(r.tanggal, []);
-    mByDate.get(r.tanggal).push(r);
-  }
-  const moistDates = Array.from(mByDate.keys()).sort();
-  const moistInSeries = moistDates.map((d) => {
-    const dayRows = mByDate.get(d);
+  const pickInMoisture = (rowsSubset) => {
     for (const st of mInStages) {
-      const vals = dayRows.filter((x) => x.stage === st).map((x) => Number(x.moisture));
+      const vals = rowsSubset.filter((x) => x.stage === st).map((x) => Number(x.moisture));
       if (vals.length > 0) return Number(avgOrNull(vals).toFixed(1));
     }
     return null;
-  });
-  const moistOutSeries = moistDates.map((d) => {
-    const vals = mByDate.get(d).filter((x) => x.stage === "baler").map((x) => Number(x.moisture));
+  };
+  const pickOutMoisture = (rowsSubset) => {
+    const vals = rowsSubset.filter((x) => x.stage === "baler").map((x) => Number(x.moisture));
     return vals.length > 0 ? Number(avgOrNull(vals).toFixed(1)) : null;
-  });
-  const avgInAll = avgOrNull(moistInSeries.filter((v) => v !== null));
-  const avgOutAll = avgOrNull(moistOutSeries.filter((v) => v !== null));
+  };
+  const moistPerLineMode = Boolean(window._moisturePerLineMode);
   const moistMetaEl = $("chartMoistureInOutMeta");
-  if (moistMetaEl) {
-    if ((state.labQuality || []).length === 0) {
-      moistMetaEl.textContent = "Memuat data Lab QC Google Sheet...";
-      if (typeof window.ensureLabSheetsLoaded === "function") {
-        window.ensureLabSheetsLoaded(false).then(() => {
-          if (dashChartsVisible) renderDashCharts();
-        }).catch(() => {});
-      }
-    } else if (moistDates.length === 0) {
-      moistMetaEl.textContent = "Belum ada data moisture pada rentang filter";
-    } else {
-      const inTxt = avgInAll !== null ? `${avgInAll.toFixed(1)}%` : "-";
-      const outTxt = avgOutAll !== null ? `${avgOutAll.toFixed(1)}%` : "-";
-      const diffTxt = avgInAll !== null && avgOutAll !== null ? ` • Δ ${(avgOutAll - avgInAll).toFixed(1)}%` : "";
-      moistMetaEl.textContent = `Avg In: ${inTxt} • Avg Out (Bale): ${outTxt}${diffTxt}`;
+  if ((state.labQuality || []).length === 0) {
+    if (moistMetaEl) moistMetaEl.textContent = "Memuat data Lab QC Google Sheet...";
+    if (typeof window.ensureLabSheetsLoaded === "function") {
+      window.ensureLabSheetsLoaded(false).then(() => {
+        if (dashChartsVisible) renderDashCharts();
+      }).catch(() => {});
     }
   }
-  makeOrReplace("chartMoistureInOut", {
-    type: "line",
-    data: {
-      labels: moistDates,
-      datasets: [
-        {
-          label: "Moisture In (%)",
-          data: moistInSeries,
-          borderColor: "#0ea5e9",
-          backgroundColor: "rgba(14, 165, 233, 0.15)",
-          tension: 0.25,
-          spanGaps: true,
-        },
-        {
-          label: "Moisture Out / Bale (%)",
-          data: moistOutSeries,
-          borderColor: "#16a34a",
-          backgroundColor: "rgba(22, 163, 74, 0.15)",
-          tension: 0.25,
-          spanGaps: true,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
-      scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: "%" } } },
-    },
-  });
+  if (moistPerLineMode) {
+    const lineList = isSingleLine ? [lineFilterT] : ["1", "2", "3"];
+    const inPerLn = lineList.map((ln) => pickInMoisture(labQ.filter((x) => String(x.line) === ln)));
+    const outPerLn = lineList.map((ln) => pickOutMoisture(labQ.filter((x) => String(x.line) === ln)));
+    if (moistMetaEl && (state.labQuality || []).length > 0) {
+      moistMetaEl.textContent = lineList
+        .map((ln, i) => `L${ln}: ${inPerLn[i] ?? "-"}% → ${outPerLn[i] ?? "-"}%`)
+        .join(" • ");
+    }
+    makeOrReplace("chartMoistureInOut", {
+      type: "bar",
+      data: {
+        labels: lineList.map((ln) => `Line ${ln}`),
+        datasets: [
+          {
+            label: "Moisture In (%)",
+            data: inPerLn,
+            backgroundColor: "#0ea5e9",
+            borderRadius: 5,
+          },
+          {
+            label: "Moisture Out / Bale (%)",
+            data: outPerLn,
+            backgroundColor: "#16a34a",
+            borderRadius: 5,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: "%" } } },
+      },
+    });
+  } else {
+    const mByDate = new Map();
+    for (const r of labQ) {
+      if (!mByDate.has(r.tanggal)) mByDate.set(r.tanggal, []);
+      mByDate.get(r.tanggal).push(r);
+    }
+    const moistDates = Array.from(mByDate.keys()).sort();
+    const moistInSeries = moistDates.map((d) => pickInMoisture(mByDate.get(d)));
+    const moistOutSeries = moistDates.map((d) => pickOutMoisture(mByDate.get(d)));
+    const avgInAll = avgOrNull(moistInSeries.filter((v) => v !== null));
+    const avgOutAll = avgOrNull(moistOutSeries.filter((v) => v !== null));
+    if (moistMetaEl && (state.labQuality || []).length > 0) {
+      if (moistDates.length === 0) {
+        moistMetaEl.textContent = "Belum ada data moisture pada rentang filter";
+      } else {
+        const inTxt = avgInAll !== null ? `${avgInAll.toFixed(1)}%` : "-";
+        const outTxt = avgOutAll !== null ? `${avgOutAll.toFixed(1)}%` : "-";
+        const diffTxt = avgInAll !== null && avgOutAll !== null ? ` • Δ ${(avgOutAll - avgInAll).toFixed(1)}%` : "";
+        moistMetaEl.textContent = `Avg In: ${inTxt} • Avg Out (Bale): ${outTxt}${diffTxt}`;
+      }
+    }
+    makeOrReplace("chartMoistureInOut", {
+      type: "line",
+      data: {
+        labels: moistDates,
+        datasets: [
+          {
+            label: "Moisture In (%)",
+            data: moistInSeries,
+            borderColor: "#0ea5e9",
+            backgroundColor: "rgba(14, 165, 233, 0.15)",
+            tension: 0.25,
+            spanGaps: true,
+          },
+          {
+            label: "Moisture Out / Bale (%)",
+            data: moistOutSeries,
+            borderColor: "#16a34a",
+            backgroundColor: "rgba(22, 163, 74, 0.15)",
+            tension: 0.25,
+            spanGaps: true,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: "%" } } },
+      },
+    });
+  }
 }
+
+$("toggleTonasePerLineBtn")?.addEventListener("click", () => {
+  window._tonasePerLineMode = !window._tonasePerLineMode;
+  const btn = $("toggleTonasePerLineBtn");
+  if (btn) btn.textContent = window._tonasePerLineMode ? "Harian" : "Per Line";
+  renderDashCharts();
+});
+
+$("toggleMoisturePerLineBtn")?.addEventListener("click", () => {
+  window._moisturePerLineMode = !window._moisturePerLineMode;
+  const btn = $("toggleMoisturePerLineBtn");
+  if (btn) btn.textContent = window._moisturePerLineMode ? "Harian" : "Per Line";
+  renderDashCharts();
+});
 
 $("logsPrevPageBtn")?.addEventListener("click", () => {
   if (state.logsPage > 1) {
