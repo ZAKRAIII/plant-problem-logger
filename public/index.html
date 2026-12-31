@@ -82,10 +82,12 @@
           <span class="kpi-label">Problem Aktif (Open)</span>
           <strong class="kpi-value" id="kpiOpen">0</strong>
         </div>
+        <!-- Fitur Severity dinonaktifkan sementara
         <div class="kpi-card kpi-critical">
           <span class="kpi-label">Critical Aktif</span>
           <strong class="kpi-value" id="kpiCriticalOpen">0</strong>
         </div>
+        -->
         <div class="kpi-card">
           <span class="kpi-label">Total Downtime Produksi</span>
           <strong class="kpi-value" id="kpiDowntime">0 mnt</strong>
@@ -300,7 +302,7 @@
           </div>
 
           <div class="field field-span-2">
-            <label for="fReportFiles">Foto / Video Saat Report (Opsional, maks. 25 MB/file)</label>
+            <label for="fReportFiles">Foto / Video Saat Report (Opsional • Foto auto-kompres, Video maks. 20 MB)</label>
             <input type="file" id="fReportFiles" accept="image/*,video/*" multiple />
             <div class="media-capture-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-camera-target="fReportCamPhoto">📷 Ambil Foto</button>
@@ -312,7 +314,7 @@
           </div>
 
           <div class="field field-span-2">
-            <label for="fResolveFiles">Foto / Video Setelah Resolve (Opsional, maks. 25 MB/file)</label>
+            <label for="fResolveFiles">Foto / Video Setelah Resolve (Opsional • Foto auto-kompres, Video maks. 20 MB)</label>
             <input type="file" id="fResolveFiles" accept="image/*,video/*" multiple />
             <div class="media-capture-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-camera-target="fResolveCamPhoto">📷 Ambil Foto</button>
@@ -379,7 +381,7 @@
                 <th>Deskripsi Kendala</th>
                 <th>Deskripsi Kegiatan Perbaikan</th>
                 <th>Dokumentasi (Foto/Video)</th>
-                <th>Severity</th>
+                <!-- <th>Severity</th> --><th>Dampak</th>
                 <th>Progress</th>
                 <th>Waktu Selesai</th>
                 <th>Durasi</th>
@@ -820,7 +822,7 @@
                 <th>Mesin / Equipment</th>
                 <th>Kategori</th>
                 <th>Problem / Kendala</th>
-                <th>Severity</th>
+                <!-- <th>Severity</th> --><th>Dampak</th>
                 <th>Status</th>
                 <th>Durasi</th>
               </tr>
@@ -2443,9 +2445,9 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261231e"></script>
-  <script src="lab-sheets.js?v=20261221c"></script>
-  <script src="report.js?v=20261230b"></script>
+  <script src="app.js?v=20261231f"></script>
+  <script src="lab-sheets.js?v=20261231a"></script>
+  <script src="report.js?v=20261231a"></script>
   <script src="dash-report.js?v=20261230b"></script>
 </body>
 </html>

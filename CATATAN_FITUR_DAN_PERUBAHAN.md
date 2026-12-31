@@ -107,3 +107,35 @@ Fungsi `syncScadaBaleToSupabase(scadaData, confirmedEvents = [])` sekarang mengg
   - Buka menu manajemen user → pastikan kedua form (Tambah & Edit User) menampilkan 19 checkbox beserta tombol `Centang Semua` & `Matikan Semua`.
   - Buat/uji form kendala dengan memilih `Line Residu` → pastikan otomatis `Hambat Produksi` dan tombol `Masalah Lokal` terkunci.
   - Pantau log `scada-server.js` saat ada kenaikan bale → pastikan muncul baris `[SCADA] Delta-synced Bale Line ...`.
+
+---
+
+## 4. Fitur Tambahan Terbaru (`2026-12-28` s.d. `2026-12-31`)
+
+### A. Role `Leader` & Pengelompokan Permit per Parent Tab
+- Menambahkan role **`leader`** (migrasi [sql/16_add_leader_role.sql](file:///c:/Users/MyPC%20PRO/Gith/plant-problem-logger/sql/16_add_leader_role.sql)) dengan pengecekan izin ketat eksplisit dan akses penuh ke fitur operasional (`create_problem`, edit/tambah sesi produksi) sesuai centang Admin.
+- Seluruh **21 checkbox izin** pada modal Tambah User & Edit User kini rata kiri dan dikelompokkan dalam **4 section berdasarkan parent Tab**:
+  1. **Tab Log Problem** (10 izin)
+  2. **Tab Dashboard & Dashboard Laporan** (9 izin)
+  3. **Tab Laporan Harian** (1 izin)
+  4. **Tab Master Equipment** (1 izin)
+
+### B. Searchable Combobox Form & Penonaktifan Severity
+- Dropdown pada form **Catat Problem Baru** (`Line`, `Kode Mesin` per section dengan header *sticky*, `Kategori`, `Deskripsi Kendala`, `Shift`, `Eskalasi`) diubah menjadi **Searchable Combobox** yang dapat diketik langsung.
+- Fitur **Severity** dinonaktifkan sementara (di-comment di UI dan disetel nilai default aman di DB).
+
+### C. Kompresi Foto Otomatis & Batas Video 20 MB
+- Foto di atas `150 KB` otomatis di-resize maks. `1280px` dan dikonversi ke JPEG kualitas `0.72` di browser sebelum diunggah ke Supabase Storage (dengan notifikasi toast jika fallback ke ukuran asli).
+- Video dibatasi maksimal **`20 MB`** per file.
+
+### D. Berat Bale Aktual dari Jembatan Timbang (`RDF Indocement`, 24 Bale/Rit)
+- Berat per bale tidak lagi dipatok `800 kg`, melainkan dihitung dinamis dari **data aktual jembatan timbang RDF Indocement** (`rdf_out_kg ÷ (rdf_out_rit × 24)` — migrasi [sql/17_add_rdf_out_rit.sql](file:///c:/Users/MyPC%20PRO/Gith/plant-problem-logger/sql/17_add_rdf_out_rit.sql)).
+- Saat hari berjalan **masih produksi** (belum ada rit Indocement keluar), sistem otomatis memakai estimasi **`~800 kg/bale`**.
+
+### E. Rekap Sesi Produksi, Generator `Catatan Tim RDF (WA)`, & Visualisasi Dashboard
+- **Rekap Sesi Waktu Produksi** dipindahkan ke bawah blok Filter & KPI pada tab Dashboard dengan pagination **maks. 5 hari/halaman**.
+- **📋 Catatan Tim RDF (WA)**: generator laporan format operasional lengkap dengan preview yang bisa diedit serta parameter **`Berat / Bucket (kg)`** (`850`), **`Lindi (%)`**, dan **`Residu (%)`**.
+- **Visualisasi Data Dashboard**: ditambah grafik **Tonase In vs Out** (termasuk `Out Produksi`) dan **Moisture In vs Out** (dari Lab QC), **toggle `Per Line`** pada seluruh 8 grafik + tombol global **`⇄ Semua Per Line`**, serta **klik kartu grafik untuk membuka popup zoom**.
+
+### F. Same-Origin API Otomatis untuk Akses Lokal & LAN
+- `getScadaApiBase()` di [public/app.js](file:///c:/Users/MyPC%20PRO/Gith/plant-problem-logger/public/app.js) otomatis memakai relative path (`/api/...`) saat diakses lewat `localhost:3001` atau IP LAN (`192.168.x.x` / `10.x.x.x`), sehingga bebas CORS dan tidak tergantung tunnel.

@@ -222,8 +222,15 @@
       try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(payload)); } catch { }
       return payload;
     } catch (err) {
-      const apiBase = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
-      if (apiBase) {
+      const apiBase = typeof window.getScadaApiBase === "function"
+        ? window.getScadaApiBase()
+        : String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+      const isLocalOrigin = window.location.port === "3001"
+        || window.location.hostname === "localhost"
+        || window.location.hostname === "127.0.0.1"
+        || /^192\.168\./.test(window.location.hostname)
+        || /^10\./.test(window.location.hostname);
+      if (apiBase || isLocalOrigin) {
         const res = await fetch(`${apiBase}/api/lab-sheets${forceRefresh ? "?refresh=1" : ""}`, {
           headers: { "ngrok-skip-browser-warning": "true" },
         });

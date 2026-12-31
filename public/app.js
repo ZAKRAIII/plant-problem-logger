@@ -356,7 +356,7 @@ function applyRoleUI() {
   const role = state.currentUser?.role || "";
   const isAdminUser = role === "admin";
   const isGuestUser = role === "guest" || role === "pimpinan";
-  const isAuthUser = role === "admin" || role === "teknisi";
+  const isAuthUser = role === "admin" || role === "teknisi" || role === "leader";
 
   document.querySelectorAll(".admin-only").forEach((el) => {
     el.classList.toggle("hidden", !isAdminUser);
@@ -435,9 +435,16 @@ function applyRoleUI() {
     if ($("guestAddProblemBtn")) {
       $("guestAddProblemBtn").classList.toggle("hidden", !isGuestUser || !hasGuestPermit("view_add_kendala_btn"));
     }
+    const canCreateProblem = role !== "guest" && hasGuestPermit("create_problem");
     const quickInputSec = $("quickInputCard")?.closest(".collapsible-section");
     if (quickInputSec) {
-      quickInputSec.classList.toggle("hidden", isGuestUser || !hasGuestPermit("create_problem"));
+      quickInputSec.classList.toggle("hidden", !canCreateProblem);
+    }
+    if ($("quickInputCard")) {
+      $("quickInputCard").classList.toggle("hidden", !canCreateProblem);
+    }
+    if ($("dashProdSection")) {
+      $("dashProdSection").classList.toggle("hidden", !hasGuestPermit("view_prod_time"));
     }
     if ($("dashLabSection")) {
       $("dashLabSection").classList.toggle("hidden", !hasGuestPermit("view_lab_qc"));
@@ -857,6 +864,12 @@ function getActualBaleWeightInfo(rowsOverride = null) {
     const kgPerBale = pKg / (pRit * BALES_PER_RIT);
     return { kgPerBale, tonPerBale: kgPerBale / 1000, totalKg: pKg, totalRit: pRit, totalBales: pRit * BALES_PER_RIT, source: "periode" };
   }
+  const includesToday = Array.isArray(rowsOverride)
+    ? (rowsOverride.length === 0 || rowsOverride.some((r) => r && r.tanggal >= todayStr))
+    : (!dTo || dTo >= todayStr);
+  if (includesToday) {
+    return { kgPerBale: 800, tonPerBale: 0.8, totalKg: 0, totalRit: 0, totalBales: 0, source: "estimasi" };
+  }
   let hKg = 0;
   let hRit = 0;
   for (const r of (state.timbanganHistory || [])) {
@@ -903,6 +916,7 @@ function getScadaApiBase() {
   }
   return String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
 }
+window.getScadaApiBase = getScadaApiBase;
 
 async function supabaseFetchAll(path, maxRows = 10000) {
   const pageSize = 1000;
@@ -1802,7 +1816,7 @@ function renderDashboard() {
 
   $("kpiTotal").textContent = total;
   $("kpiOpen").textContent = openLogs.length;
-  $("kpiCriticalOpen").textContent = criticalOpen;
+  if ($("kpiCriticalOpen")) $("kpiCriticalOpen").textContent = criticalOpen;
   $("kpiDowntime").textContent = formatDuration(totalMinutes);
 
   const counts = {};
@@ -2036,8 +2050,8 @@ function renderLogsTable() {
       const isResolved = Boolean(l.tanggal_problem_selesai && l.jam_problem_selesai);
       const sevBadge = l.status === "critical" ? "badge-critical" : "badge-moderate";
       const impactBadge = l.menghambat_produksi === true
-        ? `<div style="margin-top:4px;"><span class="badge badge-critical" style="font-size:10px;">Hambat Produksi</span></div>`
-        : `<div style="margin-top:4px;"><span class="badge badge-inactive" style="font-size:10px;">Lokal Alat</span></div>`;
+        ? `<span class="badge badge-critical" style="font-size:10px;">Hambat Produksi</span>`
+        : `<span class="badge badge-inactive" style="font-size:10px;">Lokal Alat</span>`;
       const progBadge = isResolved
         ? `<span class="badge badge-resolved">Resolved</span>`
         : `<span class="badge badge-open">Open</span>`;
@@ -2064,7 +2078,8 @@ function renderLogsTable() {
           <td>${escapeHtml(l.deskripsi_kendala)}</td>
           <td>${kegiatan ? escapeHtml(kegiatan) : `<span class="muted">-</span>`}</td>
           <td><div class="doc-badges">${docBtns.length ? docBtns.join("") : `<span class="muted">-</span>`}</div></td>
-          <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span>${impactBadge}</td>
+          <!-- <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span>${impactBadge}</td> -->
+          <td>${impactBadge}</td>
           <td>${progBadge}</td>
           <td class="mono">${isResolved ? `${escapeHtml(l.tanggal_problem_selesai)}<br>${escapeHtml(l.jam_problem_selesai)}` : `<span class="muted">Belum selesai</span>`}</td>
           <td class="mono">${formatDuration(l.durasi_menit)}</td>
@@ -3517,7 +3532,8 @@ function buildWaReportText(log) {
 
   const lines = [
     `*LAPORAN PROBLEM PLANT #${log.id}*`,
-    `Status: *${progressLabel}* | Severity: *${sevLabel}*`,
+    // `Status: *${progressLabel}* | Severity: *${sevLabel}*`,
+    `Status: *${progressLabel}*`,
     `--------------------------------`,
     `• *Line:* Line ${log.line}`,
     `• *Mesin:* ${log.kode} (${log.nama_equipment})`,
@@ -4084,8 +4100,8 @@ function renderAdminDashboard() {
       const { minutes, isLive } = getEffectiveDurationMinutes(l);
       const sevBadge = l.status === "critical" ? "badge-critical" : "badge-moderate";
       const impactBadge = l.menghambat_produksi === true
-        ? `<div style="margin-top:4px;"><span class="badge badge-critical" style="font-size:10px;">Hambat Produksi</span></div>`
-        : `<div style="margin-top:4px;"><span class="badge badge-inactive" style="font-size:10px;">Lokal Alat</span></div>`;
+        ? `<span class="badge badge-critical" style="font-size:10px;">Hambat Produksi</span>`
+        : `<span class="badge badge-inactive" style="font-size:10px;">Lokal Alat</span>`;
       const progBadge = isResolved
         ? `<span class="badge badge-resolved">Resolved</span>`
         : `<span class="badge badge-open">Open</span>`;
@@ -4107,7 +4123,8 @@ function renderAdminDashboard() {
           </td>
           <td><span class="badge badge-cat">${escapeHtml(l.kategori)}</span></td>
           <td>${escapeHtml(l.deskripsi_kendala)}</td>
-          <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span>${impactBadge}</td>
+          <!-- <td><span class="badge ${sevBadge}">${escapeHtml(l.status)}</span>${impactBadge}</td> -->
+          <td>${impactBadge}</td>
           <td>${progBadge}</td>
           <td class="mono">${durText}</td>
         </tr>
@@ -4527,17 +4544,18 @@ function getTutorialSteps() {
   const role = state.currentUser?.role || "guest";
   const isAdminUser = role === "admin";
   const isGuestUser = role === "guest";
+  const hasDashAccess = isAdminUser || hasGuestPermit("view_dashboard") || hasGuestPermit("view_dash_laporan") || hasPermit("manage_reports");
 
   const steps = [
     {
-      title: "1. Ringkasan Status & KPI",
+      title: "1. Ringkasan Status, Bale & Waktu Produksi",
       html: `
         <h4>📊 Pantau Kondisi Plant Sekilas</h4>
-        <p>Di bagian atas halaman <strong>Log Problem</strong>, Anda langsung bisa melihat ringkasan kondisi mesin secara real-time:</p>
+        <p>Di bagian atas halaman <strong>Log Problem</strong>, Anda dapat memantau kondisi mesin &amp; produksi secara real-time:</p>
         <ul>
-          <li><strong>Total Log Tercatat</strong> &amp; <strong>Problem Aktif (Open)</strong> yang masih ditangani.</li>
-          <li><strong>Critical Aktif</strong> untuk kendala prioritas tinggi.</li>
-          <li><strong>Total Downtime</strong> &amp; grafik <strong>Ringkasan per Kategori</strong>.</li>
+          <li><strong>Total Log Tercatat</strong>, <strong>Problem Aktif (Open)</strong>, dan <strong>Total Downtime Produksi</strong>.</li>
+          <li><strong>Produksi Bale RDF Hari Ini</strong> (tersinkronisasi otomatis berbasis delta dari web SCADA) &amp; <strong>Waktu Produksi Hari Ini</strong>.</li>
+          <li><strong>Ringkasan per Kategori</strong> untuk melihat distribusi kendala.</li>
         </ul>
       `,
     },
@@ -4548,10 +4566,10 @@ function getTutorialSteps() {
       title: "2. Mode Guest & Tambah Kendala",
       html: `
         <h4>👀 Akses Hanya Lihat (Read-Only)</h4>
-        <p>Pada <strong>Mode Guest</strong>, Anda dapat memantau seluruh daftar log kendala dan melihat dokumentasi foto/video.</p>
+        <p>Pada <strong>Mode Guest</strong>, Anda dapat memantau daftar log kendala dan melihat dokumentasi foto/video sesuai izin yang diatur Admin.</p>
         <ul>
-          <li>Untuk melaporkan atau menambahkan kendala baru, klik tombol <strong>+ Tambah Kendala</strong> di atas tabel untuk melihat panduan menghubungi <strong>tim teknisi yang sedang in-charge</strong>.</li>
-          <li>Jika Anda memiliki akun Teknisi/Admin, klik tombol <strong>Login</strong> di pojok kanan atas.</li>
+          <li>Untuk melaporkan kendala baru, klik tombol <strong>+ Tambah Kendala</strong> di atas tabel untuk melihat panduan menghubungi <strong>tim teknisi in-charge</strong>.</li>
+          <li>Jika Anda memiliki akun <strong>Teknisi / Leader / Pimpinan / Admin</strong>, klik tombol <strong>Login</strong> di pojok kanan atas.</li>
         </ul>
       `,
     });
@@ -4559,12 +4577,12 @@ function getTutorialSteps() {
     steps.push({
       title: "2. Catat Problem Baru",
       html: `
-        <h4>📝 Input Kendala Cepat</h4>
-        <p>Gunakan form <strong>+ Catat Problem Baru</strong> untuk melaporkan kendala mesin:</p>
+        <h4>📝 Input Kendala Cepat (Searchable Combobox)</h4>
+        <p>Gunakan form <strong>Catat Problem Baru</strong> untuk melaporkan kendala mesin:</p>
         <ul>
-          <li>Pilih <strong>Line</strong> terlebih dahulu → dropdown <strong>Kode Mesin</strong> dan <strong>Nama Equipment</strong> akan terisi otomatis.</li>
-          <li>Isi <strong>Kategori</strong>, <strong>Severity</strong>, dan <strong>Deskripsi Kendala</strong>.</li>
-          <li>Anda dapat melampirkan <strong>foto/video</strong> kondisi saat report maupun setelah perbaikan (opsional).</li>
+          <li>Dropdown <strong>Line</strong>, <strong>Kode Mesin</strong> (dikelompokkan per section), <strong>Kategori</strong>, dan <strong>Deskripsi Kendala</strong> bisa <strong>diketik langsung</strong> untuk mencari cepat.</li>
+          <li>Pilih <strong>Dampak ke Produksi</strong> (<em>Masalah Lokal</em> atau <em>Hambat Produksi</em>). Khusus <strong>Line Residu</strong> otomatis tercatat sebagai <strong>Hambat Produksi</strong>.</li>
+          <li><strong>Foto</strong> otomatis dikompres sebelum unggah; <strong>Video</strong> dibatasi maks. <strong>20 MB</strong>.</li>
         </ul>
       `,
     });
@@ -4574,29 +4592,29 @@ function getTutorialSteps() {
     title: "3. Daftar Log, Filter, & Report WA",
     html: `
       <h4>📋 Kelola &amp; Bagikan Laporan</h4>
-      <p>Pada tabel <strong>Daftar Log Problem</strong>, gunakan kotak pencarian dan filter (Progress, Line, Kategori, Tanggal) untuk menemukan data dengan cepat.</p>
+      <p>Pada tabel <strong>Daftar Log Problem</strong>, gunakan pencarian dan filter (Progress, Line, Kategori, Tanggal) untuk menemukan data dengan cepat.</p>
       <ul>
-        <li>Klik <strong>Report WA</strong> di baris log untuk menyalin teks laporan + gambar dokumentasi langsung ke WhatsApp.</li>
+        <li>Klik <strong>Report WA</strong> di baris log untuk menyalin teks laporan + gambar dokumentasi ke WhatsApp.</li>
         ${isGuestUser
         ? `<li>Pada mode Guest, aksi edit dan hapus log dinonaktifkan.</li>`
         : isAdminUser
           ? `<li>Sebagai <strong>Admin</strong>, Anda dapat mengedit, menyelesaikan, maupun menghapus semua log.</li>`
-          : `<li>Sebagai <strong>Teknisi</strong>, Anda dapat mengedit/menyelesaikan log milik Anda sendiri. Untuk edit log teknisi lain atau hapus log, hubungi <strong>Admin</strong>.</li>`
+          : `<li>Hak edit/hapus log mengikuti role (<strong>Leader / Teknisi / Pimpinan</strong>) serta izin granular yang diberikan <strong>Admin</strong>.</li>`
       }
       </ul>
     `,
   });
 
-  if (isAdminUser) {
+  if (hasDashAccess) {
     steps.push({
-      title: "4. Menu Khusus Admin",
+      title: "4. Dashboard, Visualisasi, & Laporan",
       html: `
-        <h4>⚙️ Dashboard, Equipment, &amp; User</h4>
-        <p>Sebagai <strong>Admin</strong>, Anda memiliki 3 tab tambahan di bagian atas:</p>
+        <h4>📈 Analisis, Mass Balance, &amp; Generate Laporan</h4>
         <ul>
-          <li><strong>Dashboard:</strong> Report harian / filter rentang waktu custom berisi daftar mesin, problem, waktu mulai-berakhir, durasi, rekap per mesin, serta <strong>Copy Report WA</strong> &amp; <strong>Export CSV</strong>.</li>
-          <li><strong>Master Equipment:</strong> Tambah, edit, atau nonaktifkan daftar mesin per Line.</li>
-          <li><strong>Manajemen User:</strong> Tambah akun Teknisi/Admin baru, ubah role, atau reset password.</li>
+          <li><strong>Rekap Sesi Waktu Produksi:</strong> Tampil tepat di bawah KPI (pagination maks. <strong>5 hari/halaman</strong>) + <strong>Timeline Gantt Bale RDF</strong>.</li>
+          <li><strong>8 Grafik Visualisasi:</strong> Termasuk <em>Tonase In vs Out</em> &amp; <em>Moisture In vs Out</em>, dengan tombol <strong>Per Line</strong> / <strong>⇄ Semua Per Line</strong>. <strong>Klik kartu grafik</strong> untuk membuka popup perbesar.</li>
+          <li><strong>Report WA:</strong> Tersedia <strong>Copy Report WA</strong> dan <strong>📋 Catatan Tim RDF (WA)</strong> (perhitungan bucket 850 kg, Lindi %, Residu %, dan preview yang bisa diedit).</li>
+          <li><strong>Mass Balance &amp; Lab QC:</strong> Berat bale dihitung dari data aktual jembatan timbang <strong>RDF Indocement (24 bale/rit)</strong>, atau estimasi <strong>~800 kg/bale</strong> saat hari berjalan belum ada rit keluar; dilengkapi fitur <strong>+ Bale Rusak</strong>, <strong>Kualitas LHU &amp; Komposisi Bale</strong>, <strong>Dashboard Laporan (00:00–23:59)</strong>, serta <strong>📄 Laporan Harian (.docx &amp; WA Kadis)</strong>.</li>
         </ul>
       `,
     });
@@ -4981,7 +4999,7 @@ function renderDashProdTable(prodRows, keepPage = false) {
       return String(a.waktu_mulai || "").localeCompare(String(b.waktu_mulai || ""));
     });
 
-  const canEditProd = state.currentUser && (isAdmin() || state.currentUser.role === "teknisi");
+  const canEditProd = state.currentUser && (isAdmin() || state.currentUser.role === "teknisi" || state.currentUser.role === "leader");
   tbody.innerHTML = pageRows
     .map((s) => {
       const { minutes, isLive } = getProdSessionMinutes(s);
@@ -6811,13 +6829,17 @@ function mergeBaleTimelineEvents(...lists) {
 async function fetchScadaEndpoint(pathAndQuery, timeoutMs = 8000) {
   const bases = [];
   const cfgBase = getScadaApiBase();
-  if (
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
-    window.location.port === "3001"
-  ) {
+  if (cfgBase === "") {
     bases.push("");
+  } else if (cfgBase) {
+    if (
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
+      window.location.port === "3001"
+    ) {
+      bases.push("");
+    }
+    bases.push(cfgBase);
   }
-  if (cfgBase) bases.push(cfgBase);
   if (bases.length === 0) return null;
 
   let lastErr = null;
@@ -7448,11 +7470,16 @@ function openChartZoomModal(cardEl) {
     })),
   };
 
+  let clonedOpts = {};
+  try {
+    clonedOpts = JSON.parse(JSON.stringify(srcChart.config.options || {}));
+  } catch { }
+
   zoomedChartInstance = new Chart($("chartZoomCanvas"), {
     type: srcChart.config.type,
     data: cloneData,
     options: {
-      ...(srcChart.config.options || {}),
+      ...clonedOpts,
       responsive: true,
       maintainAspectRatio: false,
     },

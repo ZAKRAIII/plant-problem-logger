@@ -233,3 +233,19 @@ window.APP_CONFIG = {
 - **Batas Supabase Free Tier:** 500 MB database & 1 GB storage file. Kompres video singkat atau bersihkan lampiran lama secara berkala.
 - **Auto-Pause:** Supabase Free Tier akan *pause* otomatis jika **tidak ada akses sama sekali selama 7 hari**, dan bisa diaktifkan kembali lewat tombol *Restore* di dashboard Supabase.
 - **Keamanan:** Password di-hash di browser sebelum dikirim ke Supabase. Jangan share `service_role` key.
+
+---
+
+## Daftar Migrasi SQL Tambahan (`sql/`) & Operasional Server Lokal (`scada-server.js`)
+
+Selain skema awal di atas, jalankan file migrasi berikut secara berurutan di **Supabase SQL Editor** bila belum pernah dijalankan:
+- `sql/13_daily_reports_schema.sql` — tabel penyimpanan laporan harian (`daily_plant_reports`).
+- `sql/14_damaged_bales_schema.sql` — tabel pencatatan bale rusak (`damaged_bales`).
+- `sql/15_add_pimpinan_role.sql` — menambahkan role `pimpinan` pada `app_users`.
+- `sql/16_add_leader_role.sql` — menambahkan role `leader` pada `app_users`.
+- `sql/17_add_rdf_out_rit.sql` — menambahkan kolom `rdf_out_rit` pada `timbangan_daily_summary` untuk perhitungan berat bale aktual (`24 bale/rit` RDF Indocement).
+
+### Operasional `scada-server.js` (Port `3001`)
+- Jalankan **`start.bat`** di komputer server untuk menyalakan `scada-server.js` pada port `3001` (hentikan lewat **`stop.bat`**).
+- **Akses lokal / 1 jaringan Wi-Fi (LAN):** buka `http://localhost:3001` di komputer server atau `http://<IP-LAN-SERVER>:3001` dari perangkat lain — aplikasi otomatis memakai *same-origin* `/api/...` tanpa melewati tunnel.
+- **Akses publik (GitHub Pages):** endpoint SCADA/Timbangan menggunakan `SCADA_API_URL` di [public/config.js](file:///c:/Users/MyPC%20PRO/Gith/plant-problem-logger/public/config.js).

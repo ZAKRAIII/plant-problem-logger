@@ -5,10 +5,11 @@ Dokumen ini menjadi panduan standar operasional penggunaan aplikasi **Plant Prob
 ---
 
 ## 1. Login & Hak Akses
-1. Buka aplikasi melalui alamat lokal (`http://localhost:3001`) atau alamat web GitHub Pages.
-2. Login menggunakan akun masing-masing (Teknisi/Operator atau Admin).
-   - **Operator / Teknisi**: dapat mencatat Start/Stop Produksi, input & resolve Log Problem, dan input Bale manual. Admin dapat memberikan **Permit Fitur Tambahan** (seperti *Lihat SCADA*, *Lihat Mass Balance & Timbangan*, *Kelola & Generate Laporan Harian*, *Kelola Master Equipment*, *Edit Semua Log*, *Hapus Log*, *Export CSV*).
-   - **Admin**: memiliki akses penuh ke **Dashboard**, **Master Equipment**, **Manajemen User**, **Tab Dev**, dan tombol **Auto Bale L1/L2/L3**.
+1. Buka aplikasi melalui alamat lokal (`http://localhost:3001`), IP LAN (`http://<IP-LAN>:3001`), atau alamat web GitHub Pages.
+2. Login menggunakan akun masing-masing (`Admin`, `Leader`, `Pimpinan`, `Teknisi`, atau masuk sebagai `Guest`).
+   - **Admin**: memiliki akses penuh ke seluruh tab, Manajemen User, Tab Dev, kalibrasi bunker/gudang, serta tombol **Auto Bale L1/L2/L3**.
+   - **Leader / Teknisi / Pimpinan**: hak akses fitur dan tampilan diatur per akun melalui **21 checkbox izin granular** yang dikelompokkan per tab (**Tab Log Problem**, **Tab Dashboard & Dashboard Laporan**, **Tab Laporan Harian**, **Tab Master Equipment**).
+   - **Guest**: akses *read-only* yang dikontrol melalui **Pengaturan Akses Mode Guest** (opsional dapat diizinkan membuka panduan tombol **+ Tambah Kendala**).
 
 ---
 
@@ -38,18 +39,16 @@ Pencatatan waktu produksi menentukan nilai **Waktu Produksi Bruto**, **Waktu Pro
 ## 3. SOP Pencatatan Downtime (Problem Mesin)
 
 ### A. Saat Terjadi Problem
-1. Isi form **+ Catat Problem Baru** segera setelah kendala terjadi:
+1. Isi form **Catat Problem Baru** segera setelah kendala terjadi:
+   - **Line, Kode Mesin, Kategori & Deskripsi Kendala**: seluruh dropdown menggunakan **Searchable Combobox** (bisa diketik langsung untuk mencari cepat; **Kode Mesin** dikelompokkan per section proses).
    - **Tanggal & Jam Masuk**: waktu awal kendala terjadi.
-   - **Line & Equipment**: pilih Line dan kode/nama alat yang bermasalah.
    - **Shift**: **wajib dipilih** (`Shift 1`, `Shift 2`, atau `Shift 3`) sesuai shift kerja saat itu.
      > **Catatan Overtime:** Jika Shift 2 mengalami overtime hingga lewat tengah malam (`00:00` ke atas), tetap pilih **`Shift 2`** secara manual agar tidak terbaca sebagai Shift 3.
-   - **Kategori & Deskripsi Kendala**: jelaskan kendala secara singkat dan jelas.
-   - **Status**: `critical` atau `moderate`.
-2. **Centang `Hambat Produksi` dengan tepat**:
-   - **Centang (`✓`)** jika problem tersebut benar-benar menghentikan atau menghambat jalannya produksi Line utama.
-   - **Jangan centang** jika hanya masalah lokal alat yang tidak menghentikan produksi.
-   - **Khusus `Line Residu`**: problem pada Line Residu otomatis dianggap **lokal** dan **tidak masuk** ke perhitungan downtime produksi keseluruhan maupun Avail (%).
-3. Lampirkan foto/video pada **Lampiran Report** jika diperlukan, lalu simpan.
+2. **Pilih Dampak ke Produksi dengan tepat**:
+   - **🔴 Hambat / Stop Produksi (Downtime)** jika problem tersebut benar-benar menghentikan atau menghambat jalannya produksi.
+   - **🟡 Masalah Lokal (Non-Downtime)** jika hanya masalah lokal alat yang tidak menghentikan produksi.
+   - **Khusus `Line Residu`**: problem pada Line Residu **otomatis tercatat sebagai `Hambat Produksi`** karena mengganggu pembuangan residu dari equipment, dan ikut masuk ke perhitungan downtime produksi.
+3. Lampirkan foto/video pada **Lampiran Report** jika diperlukan (foto otomatis dikompres sebelum unggah; video dibatasi maks. **20 MB**), lalu simpan.
 
 ### B. Saat Problem Selesai (Resolve)
 1. Klik tombol **Resolve** pada baris log yang berstatus **Open**.
@@ -64,7 +63,7 @@ Pencatatan waktu produksi menentukan nilai **Waktu Produksi Bruto**, **Waktu Pro
 2. **Mode Auto (Khusus Admin)**:
    - Admin dapat mengatur tombol **Auto L1 / Auto L2 / Auto L3 (`ON`/`OFF`)** secara terpisah per Line.
    - Jika suatu Line di web SCADA sering mengalami error pembacaan (misalnya Line 2), matikan (`OFF`) auto pada Line tersebut dan gunakan input manual.
-   - Sistem memiliki proteksi otomatis: data glitch (ketiga line bernilai sama `> 0`) dan lonjakan tidak wajar (`naik > 1` dalam satu siklus) otomatis ditolak.
+   - Sistem memiliki proteksi otomatis: data glitch (ketiga line bernilai sama `> 0`), angka desimal glitch, dan counter kemarin yang belum direset saat libur/maintenance **tidak mencemari hari baru** karena sinkronisasi ke Supabase berbasis **delta (`+N`)** dari event terkonfirmasi (serta otomatis *restore baseline* jika server restart di hari produksi yang sama).
 3. **Mode Manual**:
    - Pilih Line dan gunakan tombol `+1`, `+5`, `+10`, atau isi angka `+ N` lalu klik **Tambah Bale**.
 
@@ -77,7 +76,7 @@ Pencatatan waktu produksi menentukan nilai **Waktu Produksi Bruto**, **Waktu Pro
 | **Total Downtime (Merged)** | Penggabungan interval waktu (`getMergedDowntimeMinutes`) | Jika 2 alat atau lebih mengalami problem pada jam yang bersamaan (overlap), durasi yang beririsan **digabung (tidak dihitung ganda)** agar total downtime tidak membengkak. |
 | **Total Waktu Keseluruhan** | Penjumlahan durasi seluruh log | Akumulasi durasi tiap alat secara individual (ditampilkan pada **Report WA Dashboard** dan **Rekap per Mesin**). |
 | **Waktu Produksi Bruto** | Total durasi seluruh `production_sessions` | Akumulasi jam operasi dari Start hingga Stop Produksi sesuai filter Tanggal & Line. |
-| **Waktu Produksi Efektif** | $\max(0,\ \text{Bruto} - \text{Downtime Hambat Produksi})$ | Downtime yang mengurangi waktu efektif hanya log dengan `Hambat Produksi = Ya` (tidak termasuk `Line Residu`). |
+| **Waktu Produksi Efektif** | $\max(0,\ \text{Bruto} - \text{Downtime Hambat Produksi})$ | Downtime yang mengurangi waktu efektif adalah seluruh log `Hambat Produksi = Ya` (termasuk `Line Residu`). |
 | **Avail (%)** | $\text{round}\left(\frac{\text{Waktu Produksi Efektif}}{\text{Waktu Produksi Bruto}} \times 100\right)$ | Persentase kesiapan/efektivitas waktu produksi (bernilai `-` jika Bruto = 0). |
 | **Rate (Bale/jam)** | $\frac{\text{Total Bale}}{\text{Waktu Produksi Efektif (jam)}}$ | Produktivitas rata-rata Bale per jam efektif. |
 
@@ -91,10 +90,13 @@ Jika kolom `Shift` pada data lama kosong, sistem membaca shift dari jam masuk:
 
 ---
 
-## 6. SOP Membuat Report WhatsApp
-1. Buka tab **Dashboard**, atur filter periode (`Hari Ini`, `Kemarin`, `7 Hari Terakhir`, `Bulan Ini`, atau rentang tanggal custom) serta filter tambahan (`Line`, `Shift`, `Progress`, `Filter Durasi`, `Dampak Produksi`).
-2. Klik **Copy Report WA** — sistem akan membuka jendela **Preview Report** (`#waReportModal`) yang sudah memuat ringkasan filter aktif, Total Downtime (Merged), Total Waktu Keseluruhan (Akumulasi), Total Bale, Waktu Produksi Efektif, Avail (%), dan daftar problem.
-3. Periksa atau edit teks bila perlu, lalu klik **Salin Pesan** atau **Kirim via WhatsApp**.
+## 6. SOP Membuat Report WhatsApp & Visualisasi Dashboard
+1. Buka tab **Dashboard**, atur filter periode (`Hari Ini`, `Kemarin`, `7 Hari Terakhir`, `Bulan Ini`, atau rentang tanggal custom) serta filter tambahan (`Line`, `Shift` termasuk **`Kalender 00:00 – 23:59`**, `Progress`, `Filter Durasi`, `Dampak Produksi`).
+2. **Rekap Sesi Waktu Produksi** tampil tepat di bawah KPI (maks. **5 hari/halaman**).
+3. Klik **`📊 Tampilkan Chart`** untuk melihat **8 Grafik Visualisasi** (termasuk *Tonase In vs Out* & *Moisture In vs Out*); gunakan tombol **`Per Line`** / **`⇄ Semua Per Line`** atau **klik kartu grafik** untuk memperbesar tampilan.
+4. Untuk laporan WhatsApp:
+   - **`Copy Report WA`**: membuka preview ringkasan KPI, downtime, dan daftar problem.
+   - **`📋 Catatan Tim RDF (WA)`**: menghasilkan format catatan operasional (sampah masuk, estimasi feeding bucket **`850 kg`**, `Lindi %`, `Residu %`, produksi bale, waktu efektif, persiapan operasional, dan bullet downtime) dengan preview yang bisa diedit sebelum disalin.
 
 ---
 
@@ -108,5 +110,5 @@ Jika kolom `Shift` pada data lama kosong, sistem membaca shift dari jam masuk:
 ---
 
 ## 8. Monitoring Mass Balance Timbangan & Kualitas LHU / Komposisi Bale RDF
-1. **Mass Balance & Timbangan (Dashboard):** Membandingkan input sampah dari jembatan timbang terhadap output Bale SCADA (`1 bale = 800 kg`), estimasi sampah terolah, dan saldo Bunker / Gudang Produk RDF (gunakan **Kalibrasi Bunker** untuk menyetel patokan awal).
+1. **Mass Balance & Timbangan (Dashboard):** Membandingkan input sampah dari jembatan timbang terhadap output Bale SCADA. **Berat per bale** dihitung dinamis dari data aktual jembatan timbang **RDF Indocement (`1 rit = 24 bale`)** pada periode terpilih, atau estimasi **`~800 kg/bale`** saat hari berjalan belum ada rit keluar. Dilengkapi pencatatan **+ Bale Rusak** (dibagi rata ke bunker aktif) dan **Kalibrasi Bunker / Gudang**.
 2. **Kualitas LHU & Komposisi Bale RDF (Dashboard):** Menarik data live dari Google Sheet Lab QC (`Raw Data RDF` & `Komposisi RDF`) berdasarkan `Tanggal Sampling` untuk memantau Moisture, Kalor, Ash, Sizing, Klorin, Merkuri, efektivitas pengeringan hulu–hilir, dan komposisi fisik Bale.

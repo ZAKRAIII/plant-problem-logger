@@ -759,7 +759,9 @@
         }
       }
       try {
-        const base = String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
+        const base = typeof window.getScadaApiBase === "function"
+          ? window.getScadaApiBase()
+          : String(window.APP_CONFIG?.SCADA_API_URL || "").replace(/\/+$/, "");
         await fetch(`${base}/api/daily-reports`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
