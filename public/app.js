@@ -820,8 +820,8 @@ const BALES_PER_RIT = 24;
 
 function getActualBaleWeightInfo(rowsOverride = null) {
   const todayStr = getLocalDateStr();
-  const dFrom = $("dashFilterFrom")?.value || "";
-  const dTo = $("dashFilterTo")?.value || "";
+  const dFrom = $("dashDateFrom")?.value || "";
+  const dTo = $("dashDateTo")?.value || "";
   const byDate = new Map();
   const src = Array.isArray(rowsOverride)
     ? rowsOverride
@@ -6773,8 +6773,8 @@ function fmtTonExactId(kg) {
 }
 
 function buildCatatanRdfWaText() {
-  const dFrom = $("dashFilterFrom")?.value || getLocalDateStr();
-  const dTo = $("dashFilterTo")?.value || dFrom;
+  const dFrom = $("dashDateFrom")?.value || getLocalDateStr();
+  const dTo = $("dashDateTo")?.value || dFrom;
   const lineFilter = $("dashFilterLine")?.value || "all";
   const shiftFilter = $("dashFilterShift")?.value || "all";
   const todayStr = getLocalDateStr();
@@ -6847,8 +6847,8 @@ function buildCatatanRdfWaText() {
   ];
 
   const isCal0024 = shiftFilter === "00_24";
-  const winStartMs = new Date(`${dFrom}T00:00:00`).getTime();
-  const winEndMs = new Date(`${dTo}T23:59:59.999`).getTime();
+  const winStartMs = dFrom ? new Date(`${dFrom}T00:00:00`).getTime() : 0;
+  const winEndMs = dTo ? new Date(`${dTo}T23:59:59.999`).getTime() : Number.POSITIVE_INFINITY;
   const baleRowsAll = getFilteredBaleHistory();
   const prodRowsAll = getFilteredProdSessions();
   const logRowsAll = (state.logs || []).filter((l) => {
