@@ -5723,8 +5723,12 @@ async function loadScadaOutputBall(forceRefresh = false) {
         return m > 0 ? `${m} mnt ${s} dtk` : `${s} dtk`;
       };
       if (lc && (lc.lastHourBales > 0 || lc.lastCycleSec)) {
+        const _fallbackTpb = getActualTonPerBale();
+        const totalTonsVal = lc.lastHourTons !== null && lc.lastHourTons !== undefined
+          ? lc.lastHourTons
+          : Number((lc.lastHourBales * _fallbackTpb).toFixed(1));
         const totalText = lc.lastHourBales > 0
-          ? `<strong>Total: ${lc.lastHourBales} Bale/jam (${lc.lastHourTons} Ton/jam)</strong>`
+          ? `<strong>Total: ${lc.lastHourBales} Bale/jam (${totalTonsVal} Ton/jam)</strong>`
           : `<strong>Total: 0 Bale/jam (0 Ton/jam)</strong>`;
         const lineHtml = ["1", "2", "3"]
           .map((ln) => {
@@ -5732,7 +5736,10 @@ async function loadScadaOutputBall(forceRefresh = false) {
             if (!st || (st.lastHourBales <= 0 && !st.lastCycleSec)) {
               return `<span class="bale-line-pill">L${ln}: -</span>`;
             }
-            const rateStr = `${st.lastHourBales} Bale/jam (${st.lastHourTons} T/j)`;
+            const lnTonsVal = st.lastHourTons !== null && st.lastHourTons !== undefined
+              ? st.lastHourTons
+              : Number((st.lastHourBales * _fallbackTpb).toFixed(1));
+            const rateStr = `${st.lastHourBales} Bale/jam (${lnTonsVal} T/j)`;
             const cycStr = st.lastCycleSec ? ` • Cycle: ${fmtSec(st.lastCycleSec)}` : "";
             return `<span class="bale-line-pill">L${ln}: <strong>${rateStr}</strong>${cycStr}</span>`;
           })

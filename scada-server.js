@@ -277,11 +277,13 @@ function queryBaleEvents({ from = "", to = "", line = "all", limit = 20000 } = {
 
 function getScadaTonPerBale() {
   const out = cachedTimbangan && cachedTimbangan.outputs;
-  if (!out) return null;
-  const kg = Number(out.rdfIndocementKg) || 0;
-  const rit = Number(out.rdfIndocementRit) || 0;
-  if (kg <= 0 || rit <= 0) return null;
-  return (kg / (rit * 24)) / 1000;
+  const kg = out ? Number(out.rdfIndocementKg) || 0 : 0;
+  const rit = out ? Number(out.rdfIndocementRit) || 0 : 0;
+  if (kg > 0 && rit > 0) {
+    return (kg / (rit * 24)) / 1000;
+  }
+  // Fallback saat masih produksi / belum ada rit RDF Indocement hari ini
+  return 0.8;
 }
 
 function calcStatsForEvents(events) {
